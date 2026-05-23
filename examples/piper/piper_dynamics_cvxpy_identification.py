@@ -20,11 +20,13 @@ import json
 import os
 from pathlib import Path
 
-import cvxpy as cp
 import numpy as np
 
-from robot_calibration.dynamics import PinocchioDynamicsModel
-from robot_calibration.dynamics.friction import linear_friction_regressor
+from robot_calibration.data import CalibrationDataset
+from robot_calibration.dynamics import (
+    PinocchioDynamicsModel,
+    TorqueDrivenBaseDynamicsIdentifier,
+)
 from robot_calibration.filtering import central_difference, lowpass_zero_phase
 
 
@@ -92,50 +94,6 @@ def build_dataset(collection_path: Path, cutoff_hz: float, edge_trim_sec: float)
         "tau": tau,
         "sample_rate": np.array(sample_rate),
     }
-
-
-def build_observation(
-    dynamics: PinocchioDynamicsModel,
-    base_projection: np.ndarray,
-    q: np.ndarray,
-    qd: np.ndarray,
-    qdd: np.ndarray,
-) -> np.ndarray:
-    rows = []
-    for qi, qdi, qddi in zip(q, qd, qdd):
-        y_base = dynamics.regressor(qi, qdi, qddi) @ base_projection
-        y_friction = linear_friction_regressor(qdi)
-        rows.append(np.concatenate([y_base, y_friction], axis=1))
-    return np.vstack(rows)
-
-
-def pseudo_inertia_constraint(pi_dynamic, block_start: int):
-    inertia = cp.bmat(
-        [
-            [
-                pi_dynamic[block_start + 4],
-                pi_dynamic[block_start + 5],
-                pi_dynamic[block_start + 7],
-            ],
-            [
-                pi_dynamic[block_start + 5],
-                pi_dynamic[block_start + 6],
-                pi_dynamic[block_start + 8],
-            ],
-            [
-                pi_dynamic[block_start + 7],
-                pi_dynamic[block_start + 8],
-                pi_dynamic[block_start + 9],
-            ],
-        ]
-    )
-    first_moment = pi_dynamic[block_start + 1 : block_start + 4]
-    return cp.bmat(
-        [
-            [0.5 * cp.trace(inertia) * np.eye(3) - inertia, first_moment[:, None]],
-            [first_moment[None, :], cp.reshape(pi_dynamic[block_start], (1, 1), order="C")],
-        ]
-    )
 
 
 def metrics(measured: np.ndarray, predicted: np.ndarray) -> dict[str, object]:
@@ -348,72 +306,78 @@ def save_filter_comparison_plots(
     return output_names
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data-dir", type=Path, default=Path("piper_data/piper_excitation_20260430_170440"))
-    parser.add_argument("--urdf", type=Path, default=Path("agx_arm_urdf/piper/urdf/piper_description.urdf"))
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path("piper_data/piper_excitation_20260430_170440"),
+    )
+    parser.add_argument(
+        "--urdf",
+        type=Path,
+        default=Path("agx_arm_urdf/piper/urdf/piper_description.urdf"),
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("outputs/piper_dynamics_identification"))
     parser.add_argument("--cutoff-hz", type=float, default=8.0)
     parser.add_argument("--edge-trim-sec", type=float, default=0.25)
     parser.add_argument("--base-sample-count", type=int, default=1000)
     parser.add_argument("--mass-error-range", type=float, default=0.25)
     parser.add_argument("--solver", default="CLARABEL")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--freeze-full-parameter-indices",
+        type=int,
+        nargs="*",
+        default=(),
+    )
+    args = parser.parse_args(argv)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    dataset = build_dataset(args.data_dir / "piper_excitation_collection.npz", args.cutoff_hz, args.edge_trim_sec)
+    dataset = build_dataset(
+        args.data_dir / "piper_excitation_collection.npz",
+        args.cutoff_hz,
+        args.edge_trim_sec,
+    )
     dynamics = PinocchioDynamicsModel.from_urdf(args.urdf, model_only=True)
     base = dynamics.extract_base_parameters(
         args.base_sample_count,
         rng=np.random.default_rng(0),
     )
-    observation = build_observation(
-        dynamics,
-        base.base_projection,
+    calibration_dataset = CalibrationDataset(
+        dataset["time"],
         dataset["q"],
-        dataset["qd"],
-        dataset["qdd"],
+        velocities=dataset["qd"],
+        accelerations=dataset["qdd"],
+        torques=dataset["tau"],
     )
-    measured_torque = dataset["tau"].reshape(-1)
+    identifier = TorqueDrivenBaseDynamicsIdentifier(dynamics, base)
+    result = identifier.identify(
+        calibration_dataset,
+        method="sdp",
+        solver=args.solver,
+        mass_error_range=args.mass_error_range,
+        freeze_full_parameter_indices=args.freeze_full_parameter_indices,
+    )
 
-    nb = base.num_base_params
-    nd = base.num_dep_params
-    pi_base = cp.Variable(nb)
-    pi_dep = cp.Variable(nd)
-    pi_friction = cp.Variable(18)
-    reconstruction = base.mapping.reconstruction_matrix()
-    pi_dynamic = reconstruction @ cp.hstack([pi_base, pi_dep])
-
-    constraints = []
     nominal_dynamic = dynamics.dynamic_parameter_vector()
-    nominal_masses = nominal_dynamic[0::10]
-    mass_indices = np.arange(0, nominal_dynamic.size, 10)
-    constraints.append(pi_dynamic[mass_indices] >= nominal_masses * (1.0 - args.mass_error_range))
-    constraints.append(pi_dynamic[mass_indices] <= nominal_masses * (1.0 + args.mass_error_range))
-    for block_start in range(0, nominal_dynamic.size, 10):
-        constraints.append(pseudo_inertia_constraint(pi_dynamic, block_start) >> 0)
-    constraints.append(pi_friction[0::3] >= 0.0)
-    constraints.append(pi_friction[1::3] >= 0.0)
-
-    parameters = cp.hstack([pi_base, pi_friction])
-    residual = observation @ parameters - measured_torque
-    problem = cp.Problem(cp.Minimize(cp.sum_squares(residual)), constraints)
-    problem.solve(solver=args.solver, verbose=False)
-
-    if pi_base.value is None or pi_dep.value is None or pi_friction.value is None:
-        raise RuntimeError(f"CVXPY solve failed with status {problem.status}")
-    base_value = np.asarray(pi_base.value, dtype=float).reshape(-1)
-    dep_value = np.asarray(pi_dep.value, dtype=float).reshape(-1)
-    friction_value = np.asarray(pi_friction.value, dtype=float).reshape(-1)
-    full_value = reconstruction @ np.concatenate([base_value, dep_value])
-    identified = np.concatenate([base_value, friction_value])
-    predicted = (observation @ identified).reshape((-1, 6))
+    if result.full_parameters is None:
+        raise RuntimeError("sdp identification did not return full dynamic parameters")
+    base_value = np.asarray(result.base_parameters, dtype=float).reshape(-1)
+    full_value = np.asarray(result.full_parameters, dtype=float).reshape(-1)
+    friction_value = np.asarray(result.friction_parameters, dtype=float).reshape(-1)
+    sorted_full_value = base.mapping.sort_parameters(full_value)
+    dep_value = sorted_full_value[base.mapping.rank :]
+    predicted = np.asarray(result.predicted_torque, dtype=float).reshape((-1, 6))
     measured = dataset["tau"]
     nominal_base = base.mapping.base_parameter_vector(nominal_dynamic)
     nominal_identified = np.concatenate([nominal_base, np.zeros(18)])
-    initial_predicted = (observation @ nominal_identified).reshape((-1, 6))
+    initial_predicted = (result.observation_matrix @ nominal_identified).reshape((-1, 6))
 
-    write_parameters(args.output_dir / "piper_dynamics_parameters_cvxpy.csv", full_value, friction_value)
+    write_parameters(
+        args.output_dir / "piper_dynamics_parameters_cvxpy.csv",
+        full_value,
+        friction_value,
+    )
     write_comparison(
         args.output_dir / "piper_dynamics_parameter_comparison_cvxpy.csv",
         nominal_dynamic,
@@ -442,9 +406,9 @@ def main() -> int:
         dependent_parameters=dep_value,
         full_dynamic_parameters=full_value,
         friction_parameters=friction_value,
-        observation_matrix=observation,
-        measured_torque=measured_torque,
-        predicted_torque=predicted.reshape(-1),
+        observation_matrix=result.observation_matrix,
+        measured_torque=result.measured_torque,
+        predicted_torque=result.predicted_torque,
         q=dataset["q"],
         qd=dataset["qd"],
         qd_raw=dataset["qd_raw"],
@@ -477,15 +441,16 @@ def main() -> int:
     summary = {
         "backend": "pinocchio+cvxpy",
         "solver": args.solver,
-        "status": str(problem.status),
-        "success": problem.status in {cp.OPTIMAL, cp.OPTIMAL_INACCURATE},
-        "objective_value": float(problem.value),
+        "status": result.status,
+        "success": result.success,
+        "objective_value": float(result.objective_value),
         "mass_error_range": args.mass_error_range,
+        "freeze_full_parameter_indices": list(args.freeze_full_parameter_indices),
         "sample_rate_hz": float(dataset["sample_rate"]),
         "used_samples": int(dataset["time"].size),
-        "base_parameters": int(nb),
-        "dependent_parameters": int(nd),
-        "observation_shape": list(observation.shape),
+        "base_parameters": int(base.num_base_params),
+        "dependent_parameters": int(base.num_dep_params),
+        "observation_shape": list(result.observation_matrix.shape),
         "initial_urdf_zero_friction_metrics": metrics(measured, initial_predicted),
         "metrics": metrics(measured, predicted),
         "outputs": [
@@ -497,7 +462,10 @@ def main() -> int:
             *plot_outputs,
         ],
     }
-    (args.output_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (args.output_dir / "summary.json").write_text(
+        json.dumps(summary, indent=2),
+        encoding="utf-8",
+    )
     print(json.dumps(summary, indent=2))
     return 0
 

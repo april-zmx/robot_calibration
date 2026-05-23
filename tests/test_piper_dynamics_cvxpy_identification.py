@@ -98,3 +98,116 @@ def test_save_filter_comparison_plots_writes_expected_files(tmp_path):
     ]
     for name in outputs:
         assert (tmp_path / name).exists()
+
+
+def test_main_uses_torque_driven_identifier(monkeypatch, tmp_path):
+    module = load_example_module()
+    collection = tmp_path / "piper_excitation_collection.npz"
+    collection.touch()
+    captured: dict[str, object] = {}
+
+    dataset = {
+        "time": np.array([0.0, 0.5]),
+        "q": np.zeros((2, 6)),
+        "qd_raw": np.zeros((2, 6)),
+        "qd": np.zeros((2, 6)),
+        "qdd_pre_filter": np.zeros((2, 6)),
+        "qdd": np.zeros((2, 6)),
+        "tau_raw": np.arange(12, dtype=float).reshape(2, 6),
+        "tau": np.arange(12, dtype=float).reshape(2, 6),
+        "sample_rate": np.array(100.0),
+    }
+
+    class FakeBaseParameters:
+        num_base_params = 4
+        num_dep_params = 2
+        base_parameters = np.array([1.0, 2.0, 3.0, 4.0])
+
+        class _Mapping:
+            rank = 4
+
+            @staticmethod
+            def base_parameter_vector(parameters):
+                return np.asarray(parameters[:4], dtype=float)
+
+            @staticmethod
+            def sort_parameters(parameters):
+                return np.asarray(parameters[:6], dtype=float)
+
+        mapping = _Mapping()
+
+    class FakeDynamicsModel:
+        def dynamic_parameter_vector(self):
+            return np.arange(60, dtype=float)
+
+        def extract_base_parameters(self, sample_count, *, rng):
+            captured["base_sample_count"] = sample_count
+            captured["rng_type"] = type(rng).__name__
+            return FakeBaseParameters()
+
+    class FakeResult:
+        base_parameters = np.array([10.0, 20.0, 30.0, 40.0])
+        full_parameters = np.arange(60, dtype=float) + 100.0
+        friction_parameters = np.arange(18, dtype=float) + 200.0
+        observation_matrix = np.arange(264, dtype=float).reshape(12, 22)
+        measured_torque = np.arange(12, dtype=float)
+        predicted_torque = np.arange(12, dtype=float)
+        objective_value = 1.5
+        status = "optimal"
+        success = True
+
+    class FakeIdentifier:
+        def __init__(self, dynamics, base_parameters):
+            captured["identifier_init"] = (dynamics, base_parameters)
+
+        def identify(
+            self,
+            calibration_dataset,
+            *,
+            method,
+            solver,
+            mass_error_range,
+            freeze_full_parameter_indices,
+        ):
+            captured["identify_kwargs"] = {
+                "dataset_type": type(calibration_dataset).__name__,
+                "method": method,
+                "solver": solver,
+                "mass_error_range": mass_error_range,
+                "freeze_full_parameter_indices": tuple(freeze_full_parameter_indices),
+            }
+            return FakeResult()
+
+    monkeypatch.setattr(module, "build_dataset", lambda *_args, **_kwargs: dataset)
+    monkeypatch.setattr(module.PinocchioDynamicsModel, "from_urdf", lambda *_args, **_kwargs: FakeDynamicsModel())
+    monkeypatch.setattr(module, "TorqueDrivenBaseDynamicsIdentifier", FakeIdentifier)
+    monkeypatch.setattr(module, "save_filter_comparison_plots", lambda **_kwargs: ["filter.png"])
+    monkeypatch.setattr(module, "save_torque_plots", lambda *_args, **_kwargs: ["torque.png"])
+
+    exit_code = module.main(
+        [
+            "--data-dir",
+            str(tmp_path),
+            "--urdf",
+            str(tmp_path / "robot.urdf"),
+            "--output-dir",
+            str(tmp_path / "out"),
+            "--solver",
+            "CLARABEL",
+            "--freeze-full-parameter-indices",
+            "4",
+            "6",
+        ]
+    )
+
+    assert exit_code == 0
+    assert captured["base_sample_count"] == 1000
+    assert captured["rng_type"] == "Generator"
+    assert captured["identify_kwargs"] == {
+        "dataset_type": "CalibrationDataset",
+        "method": "sdp",
+        "solver": "CLARABEL",
+        "mass_error_range": 0.25,
+        "freeze_full_parameter_indices": (4, 6),
+    }
+    assert (tmp_path / "out" / "summary.json").exists()

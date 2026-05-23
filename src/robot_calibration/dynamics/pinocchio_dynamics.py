@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -270,21 +270,16 @@ class PinocchioDynamicsModel:
         )
 
 
-class CurrentDrivenBaseDynamicsIdentifier:
-    """Current-driven base-parameter identification following the notebook."""
+class _BaseDynamicsIdentifier:
+    """Shared base/friction identification workflow."""
 
     def __init__(
         self,
         dynamics_model: PinocchioDynamicsModel,
         base_parameters: BaseDynamicsParameters,
-        *,
-        drive_gains: ArrayLike,
     ) -> None:
         self.dynamics_model = dynamics_model
         self.base_parameters = base_parameters
-        self.drive_gains = np.asarray(drive_gains, dtype=float).reshape(-1)
-        if self.drive_gains.shape != (self.dynamics_model.nq,):
-            raise ValueError("drive_gains must have one value per joint")
 
     def build_observation_matrix(
         self,
@@ -292,8 +287,6 @@ class CurrentDrivenBaseDynamicsIdentifier:
     ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
         if dataset.velocities is None or dataset.accelerations is None:
             raise ValueError("velocities and accelerations are required")
-        if dataset.currents is None:
-            raise ValueError("currents are required")
 
         e1 = self.base_parameters.base_projection
         rows = []
@@ -305,7 +298,7 @@ class CurrentDrivenBaseDynamicsIdentifier:
             y = self.dynamics_model.regressor(q, qd, qdd) @ e1
             y_friction = self.dynamics_model.friction_regressor(qd)
             rows.append(np.concatenate([y, y_friction], axis=1))
-        torque = estimate_current_torque(dataset.currents, self.drive_gains)
+        torque = self._measured_torque_samples(dataset)
         return np.vstack(rows), torque.reshape(-1)
 
     def identify(
@@ -315,6 +308,7 @@ class CurrentDrivenBaseDynamicsIdentifier:
         method: str = "least_square",
         solver: str = "CLARABEL",
         mass_error_range: float = 0.1,
+        freeze_full_parameter_indices: Sequence[int] | None = None,
     ) -> BaseDynamicsIdentificationResult:
         observation_matrix, measured_torque = self.build_observation_matrix(dataset)
         if method == "least_square":
@@ -340,6 +334,7 @@ class CurrentDrivenBaseDynamicsIdentifier:
                 measured_torque,
                 solver=solver,
                 mass_error_range=mass_error_range,
+                freeze_full_parameter_indices=freeze_full_parameter_indices,
             )
             parameters = np.concatenate([base_parameters, friction_parameters], axis=0)
         else:
@@ -367,6 +362,12 @@ class CurrentDrivenBaseDynamicsIdentifier:
             success=success,
         )
 
+    def _measured_torque_samples(
+        self,
+        dataset: CalibrationDataset,
+    ) -> NDArray[np.float64]:
+        raise NotImplementedError
+
     def _solve_least_square(
         self,
         observation_matrix: NDArray[np.float64],
@@ -383,6 +384,7 @@ class CurrentDrivenBaseDynamicsIdentifier:
         *,
         solver: str,
         mass_error_range: float,
+        freeze_full_parameter_indices: Sequence[int] | None,
     ) -> tuple[
         NDArray[np.float64],
         NDArray[np.float64],
@@ -406,6 +408,15 @@ class CurrentDrivenBaseDynamicsIdentifier:
         nd = self.base_parameters.num_dep_params
         full_dynamic_size = self.base_parameters.full_parameters.size
         friction_width = self.dynamics_model.nq * 3
+        nominal_dynamic = np.asarray(self.base_parameters.full_parameters, dtype=float).reshape(-1)
+        freeze_indices = np.array([], dtype=int)
+        if freeze_full_parameter_indices is not None:
+            freeze_indices = np.asarray(freeze_full_parameter_indices, dtype=int)
+            if freeze_indices.ndim != 1:
+                raise ValueError("freeze_full_parameter_indices must be a 1D sequence")
+            if np.any((freeze_indices < 0) | (freeze_indices >= full_dynamic_size)):
+                raise ValueError("freeze_full_parameter_indices contains index out of range")
+            freeze_indices = np.unique(freeze_indices)
 
         pi_base = cp.Variable(nb)
         pi_dep = None if nd == 0 else cp.Variable(nd)
@@ -422,13 +433,16 @@ class CurrentDrivenBaseDynamicsIdentifier:
             [inertia.mass for inertia in self.dynamics_model.robot.model.inertias[1:]],
             dtype=float,
         )
-        mass_upper_bounds = masses * (1.0 + mass_error_range)
+        mass_lower_bounds, mass_upper_bounds = self._mass_bounds(
+            masses,
+            mass_error_range,
+        )
         mass_indices = np.arange(
             0,
             full_dynamic_size,
             self.dynamics_model.parameter_block_width,
         )
-        constraints.append(pi_dynamic[mass_indices] >= 0.0)
+        constraints.append(pi_dynamic[mass_indices] >= mass_lower_bounds)
         constraints.append(pi_dynamic[mass_indices] <= mass_upper_bounds)
 
         for block_start in range(
@@ -477,10 +491,20 @@ class CurrentDrivenBaseDynamicsIdentifier:
 
         constraints.append(pi_friction[0::3] >= 0.0)
         constraints.append(pi_friction[1::3] >= 0.0)
+        if freeze_indices.size:
+            constraints.append(pi_dynamic[freeze_indices] == nominal_dynamic[freeze_indices])
 
-        delta = measured_torque - observation_matrix @ cp.hstack([pi_base, pi_friction])
-        problem = cp.Problem(cp.Minimize(cp.pnorm(delta)), constraints)
-        problem.solve(solver=solver, verbose=False, max_iter=2000)
+        residual = observation_matrix @ cp.hstack([pi_base, pi_friction]) - measured_torque
+        problem = cp.Problem(cp.Minimize(self._sdp_objective(cp, residual)), constraints)
+        solve_kwargs = self._solve_kwargs()
+        if solver is not None:
+            solve_kwargs["solver"] = solver
+        problem.solve(**solve_kwargs)
+
+        if pi_base.value is None or pi_friction.value is None:
+            raise RuntimeError(f"CVXPY solve failed with status {problem.status}")
+        if pi_dep is not None and pi_dep.value is None:
+            raise RuntimeError(f"CVXPY solve failed with status {problem.status}")
 
         base_value = np.asarray(pi_base.value, dtype=float).reshape(-1)
         dep_value = (
@@ -499,6 +523,19 @@ class CurrentDrivenBaseDynamicsIdentifier:
             str(problem.status),
             success,
         )
+
+    def _mass_bounds(
+        self,
+        nominal_masses: NDArray[np.float64],
+        mass_error_range: float,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        raise NotImplementedError
+
+    def _sdp_objective(self, cp: Any, residual: Any) -> Any:
+        return cp.pnorm(residual)
+
+    def _solve_kwargs(self) -> dict[str, Any]:
+        return {"verbose": False}
 
     def _estimate_statistics(
         self,
@@ -521,3 +558,65 @@ class CurrentDrivenBaseDynamicsIdentifier:
             where=np.abs(parameters) > 0.0,
         )
         return standard_deviation, relative
+
+
+class CurrentDrivenBaseDynamicsIdentifier(_BaseDynamicsIdentifier):
+    """Current-driven base-parameter identification following the notebook."""
+
+    def __init__(
+        self,
+        dynamics_model: PinocchioDynamicsModel,
+        base_parameters: BaseDynamicsParameters,
+        *,
+        drive_gains: ArrayLike,
+    ) -> None:
+        super().__init__(dynamics_model, base_parameters)
+        self.drive_gains = np.asarray(drive_gains, dtype=float).reshape(-1)
+        if self.drive_gains.shape != (self.dynamics_model.nq,):
+            raise ValueError("drive_gains must have one value per joint")
+
+    def _measured_torque_samples(
+        self,
+        dataset: CalibrationDataset,
+    ) -> NDArray[np.float64]:
+        if dataset.currents is None:
+            raise ValueError("currents are required")
+        return estimate_current_torque(dataset.currents, self.drive_gains)
+
+    def _mass_bounds(
+        self,
+        nominal_masses: NDArray[np.float64],
+        mass_error_range: float,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        return (
+            np.zeros_like(nominal_masses, dtype=float),
+            nominal_masses * (1.0 + mass_error_range),
+        )
+
+    def _solve_kwargs(self) -> dict[str, Any]:
+        return {"verbose": False, "max_iter": 2000}
+
+
+class TorqueDrivenBaseDynamicsIdentifier(_BaseDynamicsIdentifier):
+    """Torque-driven base-parameter identification with shared physical constraints."""
+
+    def _measured_torque_samples(
+        self,
+        dataset: CalibrationDataset,
+    ) -> NDArray[np.float64]:
+        if dataset.torques is None:
+            raise ValueError("torques are required")
+        return np.asarray(dataset.torques, dtype=float)
+
+    def _mass_bounds(
+        self,
+        nominal_masses: NDArray[np.float64],
+        mass_error_range: float,
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        return (
+            nominal_masses * (1.0 - mass_error_range),
+            nominal_masses * (1.0 + mass_error_range),
+        )
+
+    def _sdp_objective(self, cp: Any, residual: Any) -> Any:
+        return cp.sum_squares(residual)

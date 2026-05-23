@@ -151,6 +151,29 @@ python examples/piper/piper_dynamics_cvxpy_identification.py \
   --solver CLARABEL
 ```
 
+如果某些 `full dynamic parameters` 因为机器人结构设计而难以辨识，可以用 `--freeze-full-parameter-indices` 把它们直接固定到 URDF nominal。例如冻结第 1 个关节参数块中的 `Ixx` 和 `Iyy`：
+
+```bash
+python examples/piper/piper_dynamics_cvxpy_identification.py \
+  --data-dir examples/piper/piper_excitation_20260521_115001 \
+  --urdf agx_arm_urdf/piper/urdf/piper_description.urdf \
+  --output-dir outputs/piper_dynamics_identification \
+  --solver CLARABEL \
+  --freeze-full-parameter-indices 4 6
+```
+
+索引规则说明：
+
+- `--freeze-full-parameter-indices` 接受的是一组离散的 `0-based` full 参数索引，不是区间，也不是左闭右开写法
+- 每个关节对应一块 `10` 维参数，顺序固定为 `[m, hx, hy, hz, Ixx, Ixy, Iyy, Ixz, Iyz, Izz]`
+- 因此第 `k` 个关节（按 `1~6` 计数）的参数块起点是 `(k - 1) * 10`
+- 例如：
+  - `joint1` 的参数索引是 `0~9`
+  - `joint2` 的参数索引是 `10~19`
+  - `joint1` 的 `Ixx` 和 `Iyy` 分别是索引 `4` 和 `6`
+  - 如果想冻结整个 `joint1` 参数块，可以传 `0 1 2 3 4 5 6 7 8 9`
+- 这些被冻结的 full 参数会在 SDP 求解中被直接约束为 URDF nominal，`summary.json` 中也会记录本次使用的 `freeze_full_parameter_indices`
+
 输入数据格式说明：
 
 - `--data-dir` 目录下需要包含文件 `piper_excitation_collection.npz`

@@ -9,6 +9,7 @@ from robot_calibration.dynamics.pinocchio_dynamics import (
     BaseDynamicsParameters,
     CurrentDrivenBaseDynamicsIdentifier,
     PinocchioDynamicsModel,
+    TorqueDrivenBaseDynamicsIdentifier,
 )
 from robot_calibration.dynamics.friction import linear_friction_regressor
 from robot_calibration.dynamics.current_identification import (
@@ -53,6 +54,7 @@ __all__ = [
     "PinocchioRegressor",
     "PhysicalParameterBlock",
     "Regressor",
+    "TorqueDrivenBaseDynamicsIdentifier",
     "assemble_observation_matrix",
     "build_current_driven_observation_matrix",
     "build_pinocchio_model_regressor_from_urdf",
