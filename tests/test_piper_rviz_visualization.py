@@ -6,7 +6,12 @@ import numpy as np
 
 
 def load_example_module():
-    path = Path(__file__).resolve().parents[1] / "examples" / "piper_rviz_visualization.py"
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "examples"
+        / "piper"
+        / "piper_rviz_visualization.py"
+    )
     spec = importlib.util.spec_from_file_location("piper_rviz_visualization", path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

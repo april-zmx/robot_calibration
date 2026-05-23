@@ -1,275 +1,185 @@
 # robot_calibration
 
-Python tools for multi-joint robot kinematics and dynamics calibration.
+`robot_calibration` 是一个面向多关节机器人的 Python 标定仓库，当前主要围绕以下流程提供工具和示例：
 
-The first version of this repository is designed as a pure Python core
-library: algorithms and data models stay independent from ROS, robot
-vendors, and hardware drivers, while CLI commands and examples provide
-simple runnable workflows.
+- 激励轨迹生成与优化
+- 基于 URDF / Pinocchio 的动力学建模
+- 动力学参数辨识与结果导出
 
-Additional repository documentation:
+仓库中常用目录：
 
-- `docs/features.md`: current implemented capabilities and module overview
-- `docs/roadmap.md`: optimization and refactor priorities
-- `docs/piper_excitation_notes.md`: Piper excitation workflow, observation
-  matrix definition, and current condition-number analysis
+- `src/robot_calibration`：核心算法与数据结构
+- `examples`：可直接运行的示例脚本
+- `docs`：补充说明文档
 
-## Quickstart
+## 1. 仓库基本介绍
+
+推荐先准备 Python 环境，再按 Piper 示例跑通整条链路：
 
 ```bash
 UV_CACHE_DIR=/tmp/uv-cache uv venv .venv
 UV_CACHE_DIR=/tmp/uv-cache uv pip install -e ".[dev]"
-.venv/bin/pytest -v
-.venv/bin/robot-calib --help
-.venv/bin/robot-calib kinematics-demo
-.venv/bin/robot-calib dynamics-demo
-.venv/bin/robot-calib current-dynamics-demo
-.venv/bin/robot-calib identify-ur-current path/to/ur.csv --drive-gains 14.87,13.26,11.13,10.62,11.03,11.47
-```
-
-## Planned Modules
-
-- `models`: shared robot and calibration data structures.
-- `data`: calibration dataset containers and CSV/JSON loaders.
-- `filtering`: low-pass filtering, central differences, and preprocessing.
-- `kinematics`: DH forward kinematics and least-squares calibration.
-- `dynamics`: regressors, friction, base parameters, OLS identification.
-- `trajectory`: Fourier and polynomial excitation trajectories.
-- `metrics`: residual and conditioning metrics.
-- `cli`: command-line demos and utilities.
-
-## Examples
-
-```bash
-.venv/bin/python examples/kinematics_2r.py
-.venv/bin/python examples/dynamics_ols.py
-```
-
-## Excitation Trajectory Generation
-
-The trajectory module supports Fourier excitation trajectories, fifth-order
-boundary correction, and `pymoo`-based condition-number optimization. The
-optimizer searches Fourier sine/cosine coefficients, samples the resulting
-trajectory, stacks a user-provided dynamics regressor, and minimizes the
-effective condition number of the observation matrix.
-
-For a URDF-backed workflow, install the optional Pinocchio dependency:
-
-```bash
 UV_CACHE_DIR=/tmp/uv-cache uv pip install -e ".[pinocchio]"
+UV_CACHE_DIR=/tmp/uv-cache uv pip install -e ".[cvxpy]"
+source .venv/bin/activate
 ```
 
-The repository includes a Piper example using AgileX's `agx_arm_urdf` layout.
-If the URDF repository is not present yet:
+Piper 示例依赖 AgileX 的 URDF 仓库：
 
 ```bash
 git clone https://github.com/agilexrobotics/agx_arm_urdf.git agx_arm_urdf
 ```
 
-Generate a bounded excitation trajectory and plot joint position, velocity, and
-acceleration:
+如果只做激励轨迹生成，`pinocchio` 是必要依赖；如果还要运行动力学参数辨识，额外安装 `cvxpy`。
+
+## 2. 激励轨迹生成
+
+运行下面的命令生成 Piper 激励轨迹：
 
 ```bash
-.venv/bin/python examples/piper_excitation_trajectory.py \
+python examples/piper/piper_excitation_trajectory.py \
   --urdf agx_arm_urdf/piper/urdf/piper_description.urdf \
-  --duration 4.0 \
-  --sample-count 60 \
-  --n-harmonics 2 \
-  --max-evaluations 30 \
-  --coefficient-bound 0.25 \
-  --acceleration-limit 8.0 \
-  --output-dir outputs/piper_excitation
-```
-
-The example enables motor reflected inertia columns by default. To generate and
-label a rigid-body-only run instead, add:
-
-```bash
+  --duration 8.0 \
+  --sample-count 240 \
+  --n-harmonics 12 \
+  --max-evaluations 1000 \
+  --acceleration-limit 10.0 \
+  --seed 1 \
+  --output-dir outputs/piper_excitation \
   --no-motor-dynamics
 ```
 
-Outputs:
+默认会在 `outputs/piper_excitation` 下生成：
 
-- `outputs/piper_excitation/piper_excitation.npz`
-- `outputs/piper_excitation/piper_excitation_summary.json`
-- `outputs/piper_excitation/piper_excitation_plot.png`
+- `piper_excitation.npz`：轨迹数据
+- `piper_excitation_summary.json`：优化摘要
+- `piper_excitation_plot.png`：关节位置、速度、加速度曲线
 
-The summary JSON now records both `include_motor_dynamics` and a compact
-`dynamics_variant` label (`motor_on` or `motor_off`).
+结果文件格式说明：
 
-For notes on how the Piper observation matrix is constructed, what
-`include_motor_dynamics=True` adds, and why large condition numbers can still
-appear even when the matrix is full rank, see `docs/piper_excitation_notes.md`.
+- `piper_excitation.npz`
+  - `time`：形状为 `(T,)` 的时间轴，单位为秒
+  - `q`：形状为 `(n_joints, T)` 的关节位置轨迹，单位为弧度
+  - `qd`：形状为 `(n_joints, T)` 的关节速度轨迹，单位为弧度每秒
+  - `qdd`：形状为 `(n_joints, T)` 的关节加速度轨迹，单位为弧度每二次方秒
+  - `sine_coefficients`：形状为 `(n_joints, n_harmonics)` 的 Fourier 正弦系数
+  - `cosine_coefficients`：形状为 `(n_joints, n_harmonics)` 的 Fourier 余弦系数
+  - `joint_names`：形状为 `(n_joints,)` 的关节名称数组
+- `piper_excitation_summary.json`
+  - 记录本次优化与导出的摘要信息，例如 `urdf`、`include_motor_dynamics`、`dynamics_variant`、`n_harmonics`、`max_evaluations`
+  - 同时包含 `condition_number`、`objective_value`、`observation_rank`、`target_rank`
+  - 以及 `sample_count`、`duration`、`max_abs_position`、`max_abs_velocity`、`max_abs_acceleration`
+- `piper_excitation_plot.png`
+  - 一张 3 行子图的轨迹图，分别对应 `q`、`qd`、`qdd`
 
-To visualize the generated trajectory in ROS2, use the system ROS Python after
-sourcing Humble. The script publishes `/joint_states` and starts
-`robot_state_publisher`; open `rviz2` separately and add `RobotModel` and `TF`.
+仓库里也整理放了一份现成的 Piper 轨迹样本在 `examples/piper/piper_excitation/`，需要直接做后续演示时可以复用其中的 `piper_excitation.npz`。
+
+## 3. 激励轨迹预览（可选）
+
+先加载 ROS 2 环境，再发布轨迹并打开 `rviz2`：
 
 ```bash
 source /opt/ros/humble/setup.bash
-
-python3 examples/piper_rviz_visualization.py \
+python3 examples/piper/piper_rviz_visualization.py \
   --trajectory outputs/piper_excitation/piper_excitation.npz \
   --urdf agx_arm_urdf/piper/urdf/piper_description.urdf \
   --agx-root agx_arm_urdf
 ```
 
-In another terminal:
+另开一个终端运行：
 
 ```bash
 source /opt/ros/humble/setup.bash
 rviz2
 ```
 
-On WSL, if RViz has OpenGL/D3D12 issues, start RViz with software rendering:
+这一步主要用于检查轨迹在 URDF 模型上的整体形态是否合理，不是真机采集的必选步骤。
+
+## 4. 真机执行激励并采集数据
+
+先启动与你当前环境匹配的 `piper_ros`，并确认脚本使用的命令/反馈 topic 已经连通。然后建议先做一次 dry-run，只检查轨迹和输出目录，不真正发命令：
 
 ```bash
 source /opt/ros/humble/setup.bash
-export LIBGL_ALWAYS_SOFTWARE=1
-export MESA_LOADER_DRIVER_OVERRIDE=llvmpipe
-export QT_X11_NO_MITSHM=1
-rviz2
+python examples/piper/run_piper_excitation_collection.py \
+  --trajectory outputs/piper_excitation/piper_excitation.npz \
+  --output-dir outputs/piper_excitation_collection
 ```
 
-## UR CSV Layout
-
-`robot_calibration.data.loaders.load_ur_csv()` supports the no-header CSV layout
-used by the reference UR10e MATLAB workflow:
-
-```text
-time,
-q1..q6,
-qd1..qd6,
-i1..i6,
-i_des1..i_des6,
-tau_des1..tau_des6
-```
-
-The loader normalizes time so the selected window starts at zero and stores
-desired currents and desired torques as first-class optional dataset signals.
-For the exact filtering convention used in the reference UR10e notebook,
-`robot_calibration.filtering.preprocess_reference_ur10e_dataset()` now mirrors
-the notebook's Butterworth settings, central-difference acceleration estimate,
-and `filtfilt(..., padtype=None)` behavior.
-
-## Current-Driven Dynamics Identification
-
-The current-driven workflow follows the Python notebook pattern from
-`/home/april/robotics/dynamic_calibration/robot_dynamics.ipynb`:
-
-```text
-q, qd, qdd, motor_current
-  -> motor_current * drive_gains
-  -> Y(q, qd, qdd)
-  -> optional QR base-parameter projection
-  -> optional linear friction regressor
-  -> ordinary least-squares identification
-```
-
-The core API is `robot_calibration.dynamics.identify_current_driven_dynamics`.
-It accepts any callable regressor, so a future Pinocchio-backed regressor can be
-plugged in without changing the identification workflow.
-
-For the same `ur10e.urdf` and `ur-20_02_10-30sec_12harm.csv` assets used by the
-reference notebook, the repository now also includes a tested Python baseline
-that combines:
-
-- `load_ur_csv(..., start_index=635, stop_index=3510)`
-- `preprocess_reference_ur10e_dataset(...)`
-- `PinocchioDynamicsModel.from_urdf(..., include_motor_dynamics=True)`
-- `CurrentDrivenBaseDynamicsIdentifier(..., drive_gains=[14.87, 13.26, 11.13, 10.62, 11.03, 11.47])`
-
-To generate a machine-readable comparison report against the saved notebook and
-trajectory-optimization outputs, run:
+确认工作空间安全后，再加上 `--execute` 真正执行：
 
 ```bash
-source .venv/bin/activate
-PYTHONPATH=src python examples/matlab_reference_consistency.py
+source /opt/ros/humble/setup.bash
+python examples/piper/run_piper_excitation_collection.py \
+  --trajectory outputs/piper_excitation/piper_excitation.npz \
+  --output-dir outputs/piper_excitation_collection \
+  --execute
 ```
 
-For a UR-style current log, the CLI can run the same loading, filtering, torque
-conversion, and OLS workflow:
+脚本会在 `--output-dir` 下自动创建一个时间戳目录，例如 `outputs/piper_excitation_collection/piper_excitation_20260521_115001/`，其中至少包含：
+
+- `piper_excitation_collection.npz`：后续辨识所需的主数据文件
+- `metadata.json`：本次采集参数、topic、阶段定义等元数据
+- `left_command.csv`：发给机械臂的命令流
+- `left_feedback.csv`：机械臂反馈的关节位置、速度、effort
+- `left_control_feedback.csv`：控制反馈流
+- `left_status.csv`：状态流，若启用了状态订阅则会生成
+
+如果你已经有采好的目录，例如当前整理好的样本 `examples/piper/piper_excitation_20260521_115001/`，可以直接跳到下一步做辨识。
+
+## 5. 动力学参数辨识
+
+Piper 的动力学参数辨识示例使用 `examples/piper/piper_dynamics_cvxpy_identification.py`。运行前需要准备采集数据目录，并确保其中包含 `piper_excitation_collection.npz`。
+
+示例命令：
 
 ```bash
-.venv/bin/robot-calib identify-ur-current dataset.csv \
-  --start-index 635 \
-  --stop-index 3510 \
-  --drive-gains 14.87,13.26,11.13,10.62,11.03,11.47
+python examples/piper/piper_dynamics_cvxpy_identification.py \
+  --data-dir outputs/piper_excitation_collection/piper_excitation_20260521_115001 \
+  --urdf agx_arm_urdf/piper/urdf/piper_description.urdf \
+  --output-dir outputs/piper_dynamics_identification \
+  --solver CLARABEL
 ```
 
-The current built-in CLI regressor is `acceleration-diagonal`, which is mainly a
-lightweight smoke-test backend. Use `PinocchioRegressor` from Python for full
-rigid-body regressors, or run the optional Pinocchio CLI backend:
+如果你当前保存的数据目录就在仓库根目录下，也可以直接这样运行：
 
 ```bash
-.venv/bin/robot-calib identify-ur-current dataset.csv \
-  --start-index 635 \
-  --stop-index 3510 \
-  --drive-gains 14.87,13.26,11.13,10.62,11.03,11.47 \
-  --regressor pinocchio \
-  --urdf /path/to/robot.urdf \
-  --include-motor-dynamics
+python examples/piper/piper_dynamics_cvxpy_identification.py \
+  --data-dir examples/piper/piper_excitation_20260521_115001 \
+  --urdf agx_arm_urdf/piper/urdf/piper_description.urdf \
+  --output-dir outputs/piper_dynamics_identification \
+  --solver CLARABEL
 ```
 
-For simple physical constraints such as nonnegative mass, motor inertia, or
-friction terms, use bounded least squares:
+输入数据格式说明：
 
-```bash
-.venv/bin/robot-calib identify-ur-current dataset.csv \
-  --drive-gains 14.87,13.26,11.13,10.62,11.03,11.47 \
-  --method bounded \
-  --nonnegative-indices 0,1,2
-```
+- `--data-dir` 目录下需要包含文件 `piper_excitation_collection.npz`
+- 该 `.npz` 文件中的字段名需要与脚本保持一致，至少包括：
+  - `left_feedback_time`：形状为 `(N,)` 的反馈时间戳，单位为秒
+  - `left_feedback_position`：形状为 `(N, >=6)` 的关节位置，脚本实际使用前 6 列
+  - `left_feedback_velocity`：形状为 `(N, >=6)` 的关节速度，脚本实际使用前 6 列
+  - `left_feedback_effort`：形状为 `(N, >=6)` 的关节力矩/effort，脚本实际使用前 6 列
+  - `left_command_time`：形状为 `(M,)` 的指令时间戳，单位为秒
+  - `left_command_phase`：形状为 `(M,)` 的指令阶段标记
+- 其中 `left_command_phase == 1` 的时间段会被当作激励轨迹有效区间，再结合 `--edge-trim-sec` 在首尾各裁掉一小段
+- 辨识脚本会基于这些原始数据自动完成：
+  - 截取有效时间窗
+  - 对 `qd` 和 `tau` 做低通滤波
+  - 通过 `qd` 数值微分得到 `qdd`
+  - 构建动力学回归矩阵并进行 CVXPY 约束辨识
 
-This first constrained path uses SciPy bounded least squares. Full inertial
-matrix LMI constraints remain a future CVXPY/SDP extension.
+默认会输出：
 
-## Optional Pinocchio Regressor
+- `summary.json`：辨识结果摘要
+- `piper_dynamics_parameters_cvxpy.csv`：辨识后的动力学参数
+- `piper_dynamics_parameter_comparison_cvxpy.csv`：URDF 参数与辨识参数对比
+- `piper_torque_prediction_cvxpy.csv`：力矩预测结果
+- `piper_velocity_filter_comparison.png`：关节速度滤波前后对比
+- `piper_acceleration_filter_comparison.png`：关节加速度滤波前后对比
+- `piper_torque_filter_comparison.png`：关节力矩滤波前后对比
+- `piper_dynamics_identification_cvxpy.npz`：完整中间结果，包含 `qd_raw`、`qd_filtered`、`qdd_pre_filter`、`qdd_filtered`、`tau_raw`、`tau_filtered` 等中间数组
 
-`robot_calibration.dynamics.PinocchioRegressor` wraps:
+如果需要更详细的背景说明，可以继续参考：
 
-```python
-pin.computeJointTorqueRegressor(model, data, q, qd, qdd)
-```
-
-and can optionally insert one motor reflected-inertia column after each link
-parameter block, matching the notebook implementation. Install the optional
-dependency only when you need that integration:
-
-```bash
-UV_CACHE_DIR=/tmp/uv-cache uv pip install -e ".[pinocchio]"
-```
-
-## Optional CVXPY Constraints
-
-Install CVXPY support when you want to run the first physically constrained
-least-squares path:
-
-```bash
-UV_CACHE_DIR=/tmp/uv-cache uv pip install -e ".[cvxpy]"
-```
-
-Then select the CVXPY method:
-
-```bash
-.venv/bin/robot-calib identify-ur-current dataset.csv \
-  --drive-gains 14.87,13.26,11.13,10.62,11.03,11.47 \
-  --method cvxpy \
-  --nonnegative-indices 0,1,2
-```
-
-For Pinocchio-style dynamic parameter blocks, add pseudo-inertia semidefinite
-constraints:
-
-```bash
-.venv/bin/robot-calib identify-ur-current dataset.csv \
-  --drive-gains 14.87,13.26,11.13,10.62,11.03,11.47 \
-  --method cvxpy \
-  --regressor pinocchio \
-  --urdf /path/to/robot.urdf \
-  --include-motor-dynamics \
-  --physical-consistency
-```
-
-The physical block layout is `[m, hx, hy, hz, Ixx, Ixy, Iyy, Ixz, Iyz, Izz, Im?]`,
-matching the Pinocchio notebook workflow.
+- `docs/features.md`
+- `docs/piper_excitation_notes.md`

@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--trajectory",
         default="outputs/piper_excitation/piper_excitation.npz",
-        help="Trajectory NPZ produced by examples/piper_excitation_trajectory.py.",
+        help="Trajectory NPZ produced by examples/piper/piper_excitation_trajectory.py.",
     )
     parser.add_argument(
         "--urdf",

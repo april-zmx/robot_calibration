@@ -224,12 +224,14 @@ optimization rank is the rank of the augmented matrix `[Y * E1, Y_friction]`,
 not just the pure base-dynamic block. This is the first complete
 trajectory-design path in the repository.
 
-### 8. Piper URDF Trajectory Example And ROS2 Visualization
+### 8. Piper URDF Workflow Examples
 
 Files:
 
-- `examples/piper_excitation_trajectory.py`
-- `examples/piper_rviz_visualization.py`
+- `examples/piper/piper_excitation_trajectory.py`
+- `examples/piper/piper_rviz_visualization.py`
+- `examples/piper/run_piper_excitation_collection.py`
+- `examples/piper/piper_dynamics_cvxpy_identification.py`
 - `examples/matlab_reference_consistency.py`
 
 Current capabilities:
@@ -248,6 +250,12 @@ Current capabilities:
   - rewrites Piper mesh paths to local file URIs for RViz compatibility
   - starts `robot_state_publisher`
   - publishes the generated trajectory on `/joint_states`
+- Provides a real-robot collection helper that replays the excitation trajectory
+  through `piper_ros` and records command/feedback/status streams into a
+  timestamped directory containing `piper_excitation_collection.npz`.
+- Provides a CVXPY-based identification example that loads a collected Piper
+  dataset, trims the valid excitation window, and solves a physically
+  constrained dynamics-parameter identification problem.
 - Provides a reference-comparison helper that checks the Python UR10e
   identification and trajectory implementation against:
   - `robot_dynamics.ipynb`
@@ -301,12 +309,14 @@ Available examples:
 
 - `examples/kinematics_2r.py`
 - `examples/dynamics_ols.py`
-- `examples/piper_excitation_trajectory.py`
-- `examples/piper_rviz_visualization.py`
+- `examples/piper/piper_excitation_trajectory.py`
+- `examples/piper/piper_rviz_visualization.py`
+- `examples/piper/run_piper_excitation_collection.py`
+- `examples/piper/piper_dynamics_cvxpy_identification.py`
 
 The kinematics and OLS examples are intentionally small and synthetic. The
-Piper examples exercise the URDF-backed trajectory generation path and optional
-ROS2 visualization workflow.
+Piper examples exercise the URDF-backed trajectory generation, optional ROS2
+visualization, real-robot collection, and constrained identification workflow.
 
 ## Test Coverage
 

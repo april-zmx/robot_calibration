@@ -8,7 +8,7 @@ large observation-matrix condition numbers seen during trajectory optimization.
 
 The implementation path described here is the one used by:
 
-- `examples/piper_excitation_trajectory.py`
+- `examples/piper/piper_excitation_trajectory.py`
 - `src/robot_calibration/trajectory/optimization.py`
 - `src/robot_calibration/dynamics/pinocchio_dynamics.py`
 

@@ -1,0 +1,54 @@
+{
+  "urdf": "agx_arm_urdf/piper/urdf/piper_description.urdf",
+  "include_motor_dynamics": false,
+  "dynamics_variant": "motor_off",
+  "n_harmonics": 12,
+  "max_evaluations": 1000,
+  "coefficient_bound": null,
+  "acceleration_limit": 10.0,
+  "base_dynamic_parameter_count": 36,
+  "base_parameter_count": 36,
+  "full_dynamic_parameter_count": 60,
+  "friction_parameter_count": 18,
+  "augmented_target_rank": 54,
+  "base_parameter_sample_count": 50,
+  "used_initial_guess": false,
+  "condition_number": 50.52669234564075,
+  "objective_value": 50.52669234564075,
+  "observation_rank": 54,
+  "target_rank": 54,
+  "joint_names": [
+    "joint1",
+    "joint2",
+    "joint3",
+    "joint4",
+    "joint5",
+    "joint6"
+  ],
+  "sample_count": 240,
+  "duration": 8.0,
+  "max_abs_position": [
+    1.800376264119713,
+    3.129825160751062,
+    1.7637490681346513,
+    1.7375776224497474,
+    1.1306252350382315,
+    1.696661552439049
+  ],
+  "max_abs_velocity": [
+    2.0588390054847205,
+    1.7921083921074263,
+    2.298080807488449,
+    1.9647592563539709,
+    2.3575990705600827,
+    2.404479236053698
+  ],
+  "max_abs_acceleration": [
+    9.587476442844327,
+    6.382125160363114,
+    8.67373840214203,
+    8.53426439005161,
+    8.252646541011728,
+    7.259897871347993
+  ]
+}

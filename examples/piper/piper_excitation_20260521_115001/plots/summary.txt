@@ -1,0 +1,17 @@
+Piper excitation collection plot summary
+joints: joint1, joint2, joint3, joint4, joint5, joint6
+reference samples: 240, duration: 8.000 s
+command samples: 2591, feedback samples: 17281
+collection elapsed: 86.904 s
+phase intervals from command stream:
+  phase 0 (ramp): 0.000-5.001 s, 151 samples
+  phase 2 (settle): 5.001-5.951 s, 20 samples
+  phase 1 (trajectory): 5.951-85.954 s, 2400 samples
+  phase 2 (settle): 85.954-86.904 s, 20 samples
+trajectory phase position error:
+  joint1: RMS 0.076965 rad, max_abs 0.205235 rad
+  joint2: RMS 0.089679 rad, max_abs 0.190925 rad
+  joint3: RMS 0.082309 rad, max_abs 0.235092 rad
+  joint4: RMS 0.095720 rad, max_abs 0.210170 rad
+  joint5: RMS 0.092644 rad, max_abs 0.246324 rad
+  joint6: RMS 0.125968 rad, max_abs 0.264849 rad

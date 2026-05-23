@@ -2,13 +2,13 @@
 
 Usage:
     source venv/bin/activate
-    python examples/piper_dynamics_cvxpy_identification.py
+    python examples/piper/piper_dynamics_cvxpy_identification.py
 
 Optional:
-    python examples/piper_dynamics_cvxpy_identification.py \
+    python examples/piper/piper_dynamics_cvxpy_identification.py \
         --data-dir piper_data/piper_excitation_20260430_170440 \
         --urdf agx_arm_urdf/piper/urdf/piper_description.urdf \
-        --output-dir outputs/piper_dynamics_identification_20260430_170440_cvxpy \
+        --output-dir outputs/piper_dynamics_identification \
         --solver CLARABEL
 """
 
@@ -60,20 +60,23 @@ def build_dataset(collection_path: Path, cutoff_hz: float, edge_trim_sec: float)
     time = time - time[0]
     sample_rate = 1.0 / float(np.median(np.diff(time)))
     q = q[mask]
+    qd_raw = qd[mask]
+    tau_raw = tau[mask]
     qd = lowpass_zero_phase(
-        qd[mask],
+        qd_raw,
         sample_rate=sample_rate,
         cutoff_hz=cutoff_hz,
         order=4,
     )
+    qdd_pre_filter = central_difference(time, qd)
     qdd = lowpass_zero_phase(
-        central_difference(time, qd),
+        qdd_pre_filter,
         sample_rate=sample_rate,
         cutoff_hz=cutoff_hz,
         order=4,
     )
     tau = lowpass_zero_phase(
-        tau[mask],
+        tau_raw,
         sample_rate=sample_rate,
         cutoff_hz=cutoff_hz,
         order=4,
@@ -81,8 +84,11 @@ def build_dataset(collection_path: Path, cutoff_hz: float, edge_trim_sec: float)
     return {
         "time": time,
         "q": q,
+        "qd_raw": qd_raw,
         "qd": qd,
+        "qdd_pre_filter": qdd_pre_filter,
         "qdd": qdd,
+        "tau_raw": tau_raw,
         "tau": tau,
         "sample_rate": np.array(sample_rate),
     }
@@ -271,11 +277,82 @@ def save_torque_plots(
     return [figure_path.name, residual_path.name, rmse_path.name]
 
 
+def save_filter_comparison_plots(
+    *,
+    output_dir: Path,
+    time: np.ndarray,
+    qd_raw: np.ndarray,
+    qd_filtered: np.ndarray,
+    qdd_pre_filter: np.ndarray,
+    qdd_filtered: np.ndarray,
+    tau_raw: np.ndarray,
+    tau_filtered: np.ndarray,
+) -> list[str]:
+    matplotlib_config = output_dir / ".matplotlib"
+    matplotlib_config.mkdir(exist_ok=True)
+    os.environ.setdefault("MPLCONFIGDIR", str(matplotlib_config))
+
+    import matplotlib.pyplot as plt
+
+    plt.style.use("seaborn-v0_8-whitegrid")
+    plot_specs = [
+        (
+            qd_raw,
+            qd_filtered,
+            "Velocity",
+            "qd [rad/s]",
+            output_dir / "piper_velocity_filter_comparison.png",
+        ),
+        (
+            qdd_pre_filter,
+            qdd_filtered,
+            "Acceleration",
+            "qdd [rad/s^2]",
+            output_dir / "piper_acceleration_filter_comparison.png",
+        ),
+        (
+            tau_raw,
+            tau_filtered,
+            "Torque",
+            "tau [Nm]",
+            output_dir / "piper_torque_filter_comparison.png",
+        ),
+    ]
+    output_names: list[str] = []
+    for raw, filtered, title, ylabel, path in plot_specs:
+        fig, axes = plt.subplots(6, 1, figsize=(14, 15), sharex=True, layout="constrained")
+        for joint, ax in enumerate(axes, start=1):
+            ax.plot(
+                time,
+                raw[:, joint - 1],
+                color="#7f7f7f",
+                linewidth=0.9,
+                alpha=0.9,
+                label="Before filter" if joint == 1 else None,
+            )
+            ax.plot(
+                time,
+                filtered[:, joint - 1],
+                color="#0072b2",
+                linewidth=1.0,
+                label="After filter" if joint == 1 else None,
+            )
+            ax.set_ylabel(f"J{joint}\n{ylabel}")
+            ax.margins(x=0)
+        axes[0].legend(loc="upper right", frameon=True)
+        axes[-1].set_xlabel("Time in trajectory window (s)")
+        fig.suptitle(f"Piper {title}: Before vs After Filtering", fontsize=14)
+        fig.savefig(path, dpi=180, bbox_inches="tight")
+        plt.close(fig)
+        output_names.append(path.name)
+    return output_names
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--data-dir", type=Path, default=Path("piper_data/piper_excitation_20260430_170440"))
     parser.add_argument("--urdf", type=Path, default=Path("agx_arm_urdf/piper/urdf/piper_description.urdf"))
-    parser.add_argument("--output-dir", type=Path, default=Path("outputs/piper_dynamics_identification_20260430_170440_cvxpy"))
+    parser.add_argument("--output-dir", type=Path, default=Path("outputs/piper_dynamics_identification"))
     parser.add_argument("--cutoff-hz", type=float, default=8.0)
     parser.add_argument("--edge-trim-sec", type=float, default=0.25)
     parser.add_argument("--base-sample-count", type=int, default=1000)
@@ -370,9 +447,25 @@ def main() -> int:
         predicted_torque=predicted.reshape(-1),
         q=dataset["q"],
         qd=dataset["qd"],
+        qd_raw=dataset["qd_raw"],
+        qd_filtered=dataset["qd"],
+        qdd_pre_filter=dataset["qdd_pre_filter"],
         qdd=dataset["qdd"],
+        qdd_filtered=dataset["qdd"],
+        tau_raw=dataset["tau_raw"],
         tau=dataset["tau"],
+        tau_filtered=dataset["tau"],
         time=dataset["time"],
+    )
+    filter_plot_outputs = save_filter_comparison_plots(
+        output_dir=args.output_dir,
+        time=dataset["time"],
+        qd_raw=dataset["qd_raw"],
+        qd_filtered=dataset["qd"],
+        qdd_pre_filter=dataset["qdd_pre_filter"],
+        qdd_filtered=dataset["qdd"],
+        tau_raw=dataset["tau_raw"],
+        tau_filtered=dataset["tau"],
     )
     plot_outputs = save_torque_plots(
         args.output_dir,
@@ -400,6 +493,7 @@ def main() -> int:
             "piper_dynamics_parameter_comparison_cvxpy.csv",
             "piper_torque_prediction_cvxpy.csv",
             "piper_dynamics_identification_cvxpy.npz",
+            *filter_plot_outputs,
             *plot_outputs,
         ],
     }
