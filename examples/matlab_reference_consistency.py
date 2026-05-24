@@ -6,17 +6,23 @@ import argparse
 import json
 import re
 from pathlib import Path
+import sys
 
 import numpy as np
 from numpy.typing import NDArray
 from scipy.io import loadmat
 
-from robot_calibration.data.loaders import load_ur_csv
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from examples.reference_ur.common import (
+    load_ur_csv,
+    preprocess_reference_ur10e_dataset,
+)
 from robot_calibration.dynamics import (
     CurrentDrivenBaseDynamicsIdentifier,
     PinocchioDynamicsModel,
 )
-from robot_calibration.filtering import preprocess_reference_ur10e_dataset
 from robot_calibration.trajectory import (
     ExcitationConditionNumberProblem,
     ExcitationTrajectoryGenerator,

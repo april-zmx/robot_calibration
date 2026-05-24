@@ -7,6 +7,9 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from pymoo.algorithms.soo.nonconvex.pattern import PatternSearch
+from pymoo.core.problem import Problem
+from pymoo.optimize import minimize
 
 from robot_calibration.dynamics.base_parameters import BaseParameterMapping
 
@@ -14,29 +17,6 @@ from robot_calibration.trajectory.fourier import (
     ExcitationTrajectoryGenerator,
     MixedExcitationTrajectory,
 )
-
-try:
-    from pymoo.core.problem import Problem
-except ModuleNotFoundError:
-    class Problem:  # type: ignore[no-redef]
-        """Lightweight fallback so metric evaluation works without pymoo."""
-
-        def __init__(
-            self,
-            *,
-            n_var: int,
-            n_obj: int,
-            n_ieq_constr: int = 0,
-            xl: ArrayLike | None,
-            xu: ArrayLike | None,
-            vtype=float,
-        ) -> None:
-            self.n_var = int(n_var)
-            self.n_obj = int(n_obj)
-            self.n_ieq_constr = int(n_ieq_constr)
-            self.xl = None if xl is None else np.asarray(xl, dtype=float)
-            self.xu = None if xu is None else np.asarray(xu, dtype=float)
-            self.vtype = vtype
 
 Regressor = Callable[
     [NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]],
@@ -374,13 +354,6 @@ class ConditionNumberExcitationOptimizer:
     ) -> ExcitationOptimizationResult:
         if max_evaluations < 1:
             raise ValueError("max_evaluations must be at least 1")
-        try:
-            from pymoo.algorithms.soo.nonconvex.pattern import PatternSearch
-            from pymoo.optimize import minimize
-        except ModuleNotFoundError as exc:
-            raise ModuleNotFoundError(
-                "pymoo is required for trajectory optimization"
-            ) from exc
         selected_algorithm = (
             PatternSearch(x0=self._default_initial_guess(seed))
             if algorithm is None

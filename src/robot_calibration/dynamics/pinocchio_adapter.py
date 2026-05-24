@@ -9,26 +9,8 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-
-
-def _load_pinocchio() -> Any:
-    try:
-        import pinocchio as pin
-    except ModuleNotFoundError as exc:
-        raise ModuleNotFoundError(
-            "pinocchio is required for PinocchioRegressor; install the optional robotics dependencies"
-        ) from exc
-    return pin
-
-
-def _load_robot_wrapper() -> Any:
-    try:
-        from pinocchio.robot_wrapper import RobotWrapper
-    except ModuleNotFoundError as exc:
-        raise ModuleNotFoundError(
-            "pinocchio.robot_wrapper is required for URDF loading"
-        ) from exc
-    return RobotWrapper
+import pinocchio as pin
+from pinocchio.robot_wrapper import RobotWrapper
 
 
 @dataclass(frozen=True)
@@ -50,11 +32,9 @@ class PinocchioRegressor:
         if self.link_parameter_count <= 0:
             raise ValueError("link_parameter_count must be positive")
         if self.pinocchio == "auto":
-            object.__setattr__(self, "pinocchio", _load_pinocchio())
+            object.__setattr__(self, "pinocchio", pin)
         elif self.pinocchio is None:
-            raise ModuleNotFoundError(
-                "pinocchio is required for PinocchioRegressor; install the optional robotics dependencies"
-            )
+            raise ModuleNotFoundError("pinocchio is required for PinocchioRegressor")
 
     @property
     def nq(self) -> int:
@@ -119,18 +99,18 @@ def build_pinocchio_regressor_from_urdf(
 ) -> PinocchioRegressor:
     """Build a :class:`PinocchioRegressor` from a URDF path."""
 
-    pin = _load_pinocchio() if pinocchio == "auto" else pinocchio
-    if pin is None:
+    pinocchio_module = pin if pinocchio == "auto" else pinocchio
+    if pinocchio_module is None:
         raise ModuleNotFoundError(
             "pinocchio is required for build_pinocchio_regressor_from_urdf"
         )
-    wrapper_cls = _load_robot_wrapper() if robot_wrapper_cls == "auto" else robot_wrapper_cls
+    wrapper_cls = RobotWrapper if robot_wrapper_cls == "auto" else robot_wrapper_cls
     if wrapper_cls is None:
         raise ModuleNotFoundError(
             "pinocchio.robot_wrapper is required for build_pinocchio_regressor_from_urdf"
         )
 
-    model, collision_model, visual_model = pin.buildModelsFromUrdf(
+    model, collision_model, visual_model = pinocchio_module.buildModelsFromUrdf(
         str(urdf_path),
         verbose=verbose,
     )
@@ -139,7 +119,7 @@ def build_pinocchio_regressor_from_urdf(
         robot,
         include_motor_dynamics=include_motor_dynamics,
         link_parameter_count=link_parameter_count,
-        pinocchio=pin,
+        pinocchio=pinocchio_module,
     )
 
 
@@ -152,16 +132,16 @@ def build_pinocchio_model_regressor_from_urdf(
 ) -> PinocchioRegressor:
     """Build a regressor from a URDF model without loading geometry meshes."""
 
-    pin = _load_pinocchio() if pinocchio == "auto" else pinocchio
-    if pin is None:
+    pinocchio_module = pin if pinocchio == "auto" else pinocchio
+    if pinocchio_module is None:
         raise ModuleNotFoundError(
             "pinocchio is required for build_pinocchio_model_regressor_from_urdf"
         )
-    model = pin.buildModelFromUrdf(str(urdf_path))
+    model = pinocchio_module.buildModelFromUrdf(str(urdf_path))
     robot = SimpleNamespace(model=model, data=model.createData())
     return PinocchioRegressor(
         robot,
         include_motor_dynamics=include_motor_dynamics,
         link_parameter_count=link_parameter_count,
-        pinocchio=pin,
+        pinocchio=pinocchio_module,
     )

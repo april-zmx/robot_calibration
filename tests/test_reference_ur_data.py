@@ -2,10 +2,12 @@ from pathlib import Path
 
 import pytest
 
-from robot_calibration.data.loaders import load_ur_csv
+from examples.reference_ur.common import (
+    load_ur_csv,
+    preprocess_reference_ur10e_dataset,
+)
 from robot_calibration.filtering import (
     preprocess_dataset,
-    preprocess_reference_ur10e_dataset,
 )
 
 

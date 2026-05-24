@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import json
 import sys
 
 import numpy as np
@@ -98,6 +99,25 @@ def test_save_filter_comparison_plots_writes_expected_files(tmp_path):
     ]
     for name in outputs:
         assert (tmp_path / name).exists()
+
+
+def test_limit_sample_count_keeps_time_aligned_subset():
+    module = load_example_module()
+    dataset = {
+        "time": np.array([0.0, 0.1, 0.2, 0.3, 0.4]),
+        "q": np.arange(30, dtype=float).reshape(5, 6),
+        "qd": np.arange(30, dtype=float).reshape(5, 6) + 100.0,
+        "tau": np.arange(30, dtype=float).reshape(5, 6) + 200.0,
+        "sample_rate": np.array(10.0),
+    }
+
+    limited = module.limit_sample_count(dataset, max_samples=3)
+
+    np.testing.assert_allclose(limited["time"], np.array([0.0, 0.2, 0.4]))
+    np.testing.assert_allclose(limited["q"], dataset["q"][[0, 2, 4]])
+    np.testing.assert_allclose(limited["qd"], dataset["qd"][[0, 2, 4]])
+    np.testing.assert_allclose(limited["tau"], dataset["tau"][[0, 2, 4]])
+    assert float(limited["sample_rate"]) == 5.0
 
 
 def test_main_uses_torque_driven_identifier(monkeypatch, tmp_path):
@@ -211,3 +231,100 @@ def test_main_uses_torque_driven_identifier(monkeypatch, tmp_path):
         "freeze_full_parameter_indices": (4, 6),
     }
     assert (tmp_path / "out" / "summary.json").exists()
+
+
+def test_main_retries_with_fallback_solver(monkeypatch, tmp_path):
+    module = load_example_module()
+    collection = tmp_path / "piper_excitation_collection.npz"
+    collection.touch()
+    captured: dict[str, object] = {"solver_attempts": []}
+
+    dataset = {
+        "time": np.array([0.0, 0.5]),
+        "q": np.zeros((2, 6)),
+        "qd_raw": np.zeros((2, 6)),
+        "qd": np.zeros((2, 6)),
+        "qdd_pre_filter": np.zeros((2, 6)),
+        "qdd": np.zeros((2, 6)),
+        "tau_raw": np.arange(12, dtype=float).reshape(2, 6),
+        "tau": np.arange(12, dtype=float).reshape(2, 6),
+        "sample_rate": np.array(100.0),
+    }
+
+    class FakeBaseParameters:
+        num_base_params = 4
+        num_dep_params = 2
+        base_parameters = np.array([1.0, 2.0, 3.0, 4.0])
+
+        class _Mapping:
+            rank = 4
+
+            @staticmethod
+            def base_parameter_vector(parameters):
+                return np.asarray(parameters[:4], dtype=float)
+
+            @staticmethod
+            def sort_parameters(parameters):
+                return np.asarray(parameters[:6], dtype=float)
+
+        mapping = _Mapping()
+
+    class FakeDynamicsModel:
+        def dynamic_parameter_vector(self):
+            return np.arange(60, dtype=float)
+
+        def extract_base_parameters(self, sample_count, *, rng):
+            return FakeBaseParameters()
+
+    class FakeResult:
+        base_parameters = np.array([10.0, 20.0, 30.0, 40.0])
+        full_parameters = np.arange(60, dtype=float) + 100.0
+        friction_parameters = np.arange(18, dtype=float) + 200.0
+        observation_matrix = np.arange(264, dtype=float).reshape(12, 22)
+        measured_torque = np.arange(12, dtype=float)
+        predicted_torque = np.arange(12, dtype=float)
+        objective_value = 1.5
+        status = "optimal"
+        success = True
+
+    class FakeIdentifier:
+        def __init__(self, dynamics, base_parameters):
+            del dynamics, base_parameters
+
+        def identify(
+            self,
+            calibration_dataset,
+            *,
+            method,
+            solver,
+            mass_error_range,
+            freeze_full_parameter_indices,
+        ):
+            del calibration_dataset, method, mass_error_range, freeze_full_parameter_indices
+            captured["solver_attempts"].append(solver)
+            if solver == "CLARABEL":
+                raise module.cp.SolverError("clarabel failed")
+            return FakeResult()
+
+    monkeypatch.setattr(module, "build_dataset", lambda *_args, **_kwargs: dataset)
+    monkeypatch.setattr(module.PinocchioDynamicsModel, "from_urdf", lambda *_args, **_kwargs: FakeDynamicsModel())
+    monkeypatch.setattr(module, "TorqueDrivenBaseDynamicsIdentifier", FakeIdentifier)
+    monkeypatch.setattr(module, "save_filter_comparison_plots", lambda **_kwargs: ["filter.png"])
+    monkeypatch.setattr(module, "save_torque_plots", lambda *_args, **_kwargs: ["torque.png"])
+
+    exit_code = module.main(
+        [
+            "--data-dir",
+            str(tmp_path),
+            "--urdf",
+            str(tmp_path / "robot.urdf"),
+            "--output-dir",
+            str(tmp_path / "out"),
+        ]
+    )
+
+    assert exit_code == 0
+    assert captured["solver_attempts"] == ["CLARABEL", "SCS"]
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    assert summary["solver_request"] == "auto"
+    assert summary["solver"] == "SCS"

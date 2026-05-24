@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Sequence
 
+import cvxpy as cp
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
@@ -38,16 +39,6 @@ class PhysicalParameterBlock:
         return 11 if self.has_motor_inertia else 10
 
 
-def _load_cvxpy():
-    try:
-        import cvxpy as cp
-    except ModuleNotFoundError as exc:
-        raise ModuleNotFoundError(
-            "cvxpy is required for identify_cvxpy_constrained_ols; install robot-calibration with the cvxpy extra"
-        ) from exc
-    return cp
-
-
 def _index_array(indices: Sequence[int] | None, *, size: int, name: str) -> NDArray[np.int64]:
     if indices is None:
         return np.array([], dtype=int)
@@ -71,7 +62,6 @@ def identify_cvxpy_constrained_ols(
 ) -> CvxpyIdentificationResult:
     """Estimate parameters using CVXPY least squares with simple constraints."""
 
-    cp = _load_cvxpy()
     observation = np.asarray(matrix, dtype=float)
     tau = np.asarray(torque, dtype=float).reshape(-1)
     if observation.ndim != 2:

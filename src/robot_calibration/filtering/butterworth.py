@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from scipy.signal import butter, filtfilt
 
 
 def lowpass_zero_phase(
@@ -16,13 +17,6 @@ def lowpass_zero_phase(
     padtype: str | None = "odd",
 ) -> NDArray[np.float64]:
     """Apply zero-phase Butterworth low-pass filtering along samples."""
-
-    try:
-        from scipy.signal import butter, filtfilt
-    except ModuleNotFoundError as exc:
-        raise ModuleNotFoundError(
-            "scipy is required for lowpass_zero_phase; install robot-calibration with dev dependencies"
-        ) from exc
 
     array = np.asarray(signal, dtype=float)
     if array.ndim == 1:

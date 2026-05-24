@@ -2,204 +2,152 @@
 
 ## Purpose
 
-This roadmap describes the next optimization and refactor steps for
-`robot_calibration`. It is intentionally practical: the goal is to turn the
-current working scaffold into a cleaner, more extensible calibration framework
-without destabilizing the pieces that already run.
+这份 roadmap 描述的是当前仓库在“通用核心库 + 机器人专用 examples”边界下，接下来更值得做的事情。
+
+目标不是把所有工作流都做成一个大而全的平台，而是让：
+
+- `src/robot_calibration` 越来越像稳定、清晰、可复用的标定库
+- `examples/` 越来越像清楚、可运行、可替换的机器人工作流集合
 
 ## Guiding Priorities
 
-The near-term priorities are:
+近阶段优先级如下：
 
-1. Prioritize excitation trajectory generation.
-2. Move the main workflows toward class-based interfaces.
-3. Keep the current runnable calibration paths intact while refactoring.
-4. Avoid adding an unnecessary number of optimization backends.
+1. 保持 `src` 的通用性，不把机器人专用格式和真机假设塞回核心库。
+2. 继续提升 examples 的可运行性、可读性和验证覆盖。
+3. 在不打破现有 runnable workflows 的前提下，收紧 API 和模块职责。
+4. 优先做能提升实际标定链路质量的工作，而不是堆很多平行后端。
 
-## Stage 1: Documentation And API Stabilization
-
-Goal:
-
-- Make the current repository state easy to understand without reading chat
-  history or inferring intent from tests.
-
-Tasks:
-
-- Keep `README.md` focused on quickstart and common commands.
-- Maintain `docs/features.md` as the repository capability snapshot.
-- Maintain this roadmap as the short planning document.
-- Clarify which APIs are stable and which are still evolving.
-
-Why first:
-
-- The project has grown quickly, and a short written map reduces confusion
-  before further refactoring begins.
-
-## Stage 2: Excitation Trajectory Classes
+## Stage 1: Boundary And Documentation Cleanup
 
 Goal:
 
-- Turn the current trajectory helper functions into explicit, reusable objects.
-
-Target classes:
-
-- `FourierExcitationTrajectory`
-- `FifthOrderBoundaryPolynomial`
-- `MixedExcitationTrajectory`
-- `ExcitationTrajectoryGenerator`
-
-Expected behavior:
-
-- Represent excitation trajectory parameters explicitly.
-- Sample `q`, `qd`, and `qdd` from one object.
-- Cleanly serialize or print trajectory parameters for experiments.
-- Make trajectory generation easier to pass into downstream identification code.
-
-Notes:
-
-- Existing function-level utilities can remain as internal numerical helpers or
-  compatibility wrappers during the transition.
+- 让仓库边界一眼可读，不需要靠聊天记录猜结构。
 
 Status:
 
-- Implemented. The package now exposes class-based Fourier, boundary
-  polynomial, mixed trajectory, and generator APIs while preserving the original
-  function helpers.
+- 已基本完成。
 
-## Stage 3: Excitation Trajectory Optimizer
+Completed direction:
 
-Goal:
+- 根 README 只保留 quickstart 和索引。
+- `examples/` 补了工作流索引和机器人专属 README。
+- UR 参考脚本已经从核心包移到 `examples/reference_ur/`。
+- CLI 现在只保留通用 demo，不再混机器人专用入口。
 
-- Add a complete excitation trajectory optimization path.
+Remaining polish:
 
-Planned design:
+- 持续清理零散文档中的旧边界表述。
+- 为未来新增机器人 example 约定统一模板。
 
-- A small optimizer API centered on one backend: `pymoo`.
-- A pluggable objective interface.
-- Default objective: observation matrix condition number minimization.
-- Constraint support for:
-  - joint position limits
-  - joint velocity limits
-  - joint acceleration limits
-
-Why this shape:
-
-- The repository already has the mathematical building blocks for excitation
-  trajectories.
-- `pymoo` is a reasonable fit for continuous nonlinear constrained search.
-- Keeping one optimizer path avoids turning the project into an algorithm zoo
-  too early.
-
-Deferred for later:
-
-- multiple optimizer backends
-- large multi-objective frameworks
-- advanced experiment design UI
-
-Status:
-
-- Implemented as a first working path. The `pymoo` optimizer minimizes the
-  effective condition number of a stacked observation matrix and supports joint
-  position, velocity, and acceleration constraints.
-- A Piper URDF example now demonstrates URDF-backed trajectory generation,
-  plotting, and ROS2 joint-state playback for RViz inspection.
-
-Remaining improvements:
-
-- Add a reusable CLI command for trajectory generation instead of only example
-  scripts.
-- Add optional export formats such as CSV and ROS bag.
-- Add richer objective choices such as D-optimality or base-parameter projected
-  condition number.
-- Add a packaged ROS2 launch workflow for users who want one-command RViz
-  visualization.
-
-## Stage 4: Class-Based Workflow Wrappers
+## Stage 2: Stronger Core Workflow APIs
 
 Goal:
 
-- Wrap the main operational flows in classes so the public API becomes easier to
-  discover and compose.
+- 让核心库更容易被脚本和上层应用复用，而不是只能靠若干自由函数拼接。
 
-Target classes:
+Possible directions:
 
-- `URCsvLoader`
-- `SignalPreprocessor`
-- `CurrentDrivenDynamicsIdentifier`
-- `PinocchioRegressorBuilder`
-- `ExcitationTrajectoryDesigner`
+- 继续统一 observation-building、solver-selection、reporting 这类共享逻辑。
+- 收紧 `dynamics` 和 `trajectory` 的高层导出面。
+- 提炼更稳定的 workflow result objects，减少脚本里对内部细节的依赖。
 
-Expected outcome:
+Non-goal:
 
-- CLI code can instantiate workflow objects instead of assembling several
-  unrelated functions.
-- Examples become easier to read.
-- Module boundaries become clearer for future contributors.
+- 不把具体机器人的“默认参数、默认路径、默认数据格式”拉回 `src`。
 
-Notes:
-
-- The current function-based APIs do not need to disappear immediately.
-- Backward-compatible wrappers are acceptable during the refactor.
-
-## Stage 5: Stronger Dynamics Integration
+## Stage 3: Example Productization
 
 Goal:
 
-- Make the dynamics path more representative of real rigid-body identification
-  while preserving the lightweight pure-Python core.
+- 让 examples 更像“可复用模板”，而不是只能看一次的临时脚本。
 
 Next improvements:
 
-- Strengthen the Pinocchio-backed path with more realistic end-to-end examples.
-- Improve documentation around inertial parameter layouts.
-- Add a cleaner bridge between base-parameter identification and full-parameter
-  physical consistency constraints.
-- Expand validation reports for measured-vs-predicted torque comparisons.
-- Use optimized excitation trajectories directly in synthetic and real-data
-  dynamics identification examples.
+- 给新机器人 example 建立统一目录模板：
+  - `README.md`
+  - `common.py`
+  - `identify_*.py` 或 `run_*.py`
+  - 对应 smoke tests
+- 统一 examples 的输出摘要格式，例如 `summary.json`、关键图、参数 CSV。
+- 把 examples 的默认路径、帮助文本和运行成本调到更适合开发环境验证。
 
-## Stage 6: Real-Data Workflows
+Why this matters:
+
+- examples 是仓库对真实机器人工作流的主要承载面。
+- 如果 example 入口清楚、参数稳定，核心库的复用价值会更高。
+
+## Stage 4: Excitation Trajectory Workflow Maturity
 
 Goal:
 
-- Reduce the gap between synthetic demos and actual robot datasets.
+- 继续提升轨迹生成和优化链路的可用性。
 
 Next improvements:
 
-- Add more reference-data smoke tests.
-- Add example commands and scripts for the reference UR dataset.
-- Improve export and reporting for identified parameters.
-- Consider dataset adapters for additional robot log formats beyond the current
-  UR CSV layout.
+- 为轨迹生成补更稳定的导出格式和报告格式。
+- 考虑增加通用 CLI 入口，覆盖“生成轨迹”这类不依赖特定机器人的操作。
+- 扩展优化目标，例如更明确地区分：
+  - 原始 observation matrix 条件数
+  - base-projected observation matrix 条件数
+  - 其他实验设计指标
 
-## Longer-Term Extensions
+Keep in mind:
 
-Potential future work after the stages above:
+- 真机执行、ROS2 启动、RViz 预览这些仍应优先放在 `examples/`。
 
-- drive-gain identification from loaded and unloaded experiments
-- richer physical consistency constraints
-- ROS2 integration layers
-- URDF-centric project templates
-- notebook companions for research workflows
-- packaged RViz launch files for generated excitation trajectories
+## Stage 5: Real-Data Adapters And Reporting
 
-## What Is Intentionally Not Prioritized Right Now
+Goal:
 
-To keep momentum, the following are not first-line goals:
+- 降低从“核心算法能跑”到“真实数据能落地”的距离。
 
-- a large menu of optimization algorithms
-- early heavy ROS coupling
-- vendor-specific data collection tooling in the core package
-- broad refactors that do not support trajectory generation or workflow clarity
+Next improvements:
+
+- 支持更多日志格式的 example-level adapters。
+- 强化参数辨识后的报告输出：
+  - measured vs predicted torque
+  - residual summaries
+  - parameter deltas
+  - filtering diagnostics
+- 对 reference workflows 增加更稳定的资产存在性检查和跳过策略。
+
+Design rule:
+
+- 只在多个机器人工作流都需要同一种抽象时，才把它提升进 `src`。
+- 单一机器人专属的解析逻辑，继续留在 `examples/<robot>/`.
+
+## Stage 6: Higher-Confidence Dynamics Workflows
+
+Goal:
+
+- 让动力学辨识链路更稳、更易解释。
+
+Next improvements:
+
+- 进一步统一 base-parameter identification 与 full-parameter reporting。
+- 增强 physical consistency 相关约束和结果说明。
+- 扩充针对真实数据的验证报告与回归样例。
+
+Note:
+
+- 这一层优先做“让现有路径更可靠”的事，而不是急着叠很多新求解器。
+
+## What Is Intentionally Not Prioritized
+
+当前不优先做：
+
+- 把核心库做成包含大量 vendor-specific tooling 的平台
+- 过早引入很多优化后端
+- 把 ROS2 / 真机依赖深度耦合进 `src`
+- 为了“抽象而抽象”做大范围重命名或搬家
 
 ## Suggested Working Order
 
-The practical next implementation sequence is:
+实际推荐顺序：
 
-1. package the trajectory optimizer as a CLI command
-2. add export formats for generated trajectories
-3. class wrappers for data/filtering/dynamics/trajectory workflows
-4. stronger real-data and Pinocchio examples
-
-This order keeps the repository aligned with the current product direction while
-building on top of code that already works.
+1. 继续清理内部文档和 examples 模板
+2. 收紧核心 workflow API 和共享 builder
+3. 提升 trajectory/reporting 的通用入口
+4. 为更多真实机器人数据补 example-level adapters
+5. 再考虑是否有足够共性，值得把某些 example 逻辑提升回核心库

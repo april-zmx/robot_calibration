@@ -6,6 +6,7 @@ from typing import Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike
+from scipy.optimize import least_squares
 
 from robot_calibration.kinematics.dh import forward_kinematics, with_parameter_offsets
 from robot_calibration.models import CalibrationResult, DHParameter
@@ -33,13 +34,6 @@ def calibrate_dh_offsets(
     estimate: tuple[str, ...] = ("a", "d", "theta"),
 ) -> CalibrationResult:
     """Estimate offsets for selected DH fields from end-effector positions."""
-
-    try:
-        from scipy.optimize import least_squares
-    except ModuleNotFoundError as exc:
-        raise ModuleNotFoundError(
-            "scipy is required for calibrate_dh_offsets; install robot-calibration dependencies"
-        ) from exc
 
     q = np.asarray(joint_positions, dtype=float)
     observations = np.asarray(observed_positions, dtype=float)

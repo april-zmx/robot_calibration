@@ -9,6 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from robot_calibration.data import CalibrationDataset
+from robot_calibration.dynamics.observation_builders import build_dynamic_regressor_matrix
 
 
 class Regressor(Protocol):
@@ -40,21 +41,8 @@ def assemble_observation_matrix(
     if dataset.torques is None:
         raise ValueError("torques are required")
 
-    rows = []
-    torque = []
-    for q, qd, qdd, tau in zip(
-        dataset.positions,
-        dataset.velocities,
-        dataset.accelerations,
-        dataset.torques,
-    ):
-        yi = np.asarray(regressor(q, qd, qdd), dtype=float)
-        if yi.ndim != 2 or yi.shape[0] != dataset.n_joints:
-            raise ValueError("regressor output must have one row per joint")
-        rows.append(yi)
-        torque.append(tau)
-
+    matrix, _ = build_dynamic_regressor_matrix(dataset, regressor)
     return ObservationMatrix(
-        matrix=np.vstack(rows),
-        torque=np.asarray(torque, dtype=float).reshape(-1),
+        matrix=matrix,
+        torque=np.asarray(dataset.torques, dtype=float).reshape(-1),
     )

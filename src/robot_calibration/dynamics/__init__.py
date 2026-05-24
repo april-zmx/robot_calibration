@@ -4,12 +4,14 @@ from robot_calibration.dynamics.base_parameters import (
     BaseParameterMapping,
     extract_base_parameters,
 )
-from robot_calibration.dynamics.pinocchio_dynamics import (
+from robot_calibration.dynamics.pinocchio_identification import (
     BaseDynamicsIdentificationResult,
-    BaseDynamicsParameters,
     CurrentDrivenBaseDynamicsIdentifier,
-    PinocchioDynamicsModel,
     TorqueDrivenBaseDynamicsIdentifier,
+)
+from robot_calibration.dynamics.pinocchio_model import (
+    BaseDynamicsParameters,
+    PinocchioDynamicsModel,
 )
 from robot_calibration.dynamics.friction import linear_friction_regressor
 from robot_calibration.dynamics.current_identification import (

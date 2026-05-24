@@ -20,6 +20,7 @@ from robot_calibration.dynamics.cvxpy_identification import (
 )
 from robot_calibration.dynamics.friction import linear_friction_regressor
 from robot_calibration.dynamics.identification import IdentificationResult, identify_ols
+from robot_calibration.dynamics.observation_builders import build_dynamic_regressor_matrix
 from robot_calibration.dynamics.observation import Regressor
 from robot_calibration.dynamics.validation import predict_torque
 
@@ -49,17 +50,6 @@ def estimate_current_torque(
     if gains.shape != (current_array.shape[1],):
         raise ValueError("drive_gains must have one value per joint")
     return current_array * gains
-
-
-def _base_regressor(
-    regressor_output: NDArray[np.float64],
-    base_mapping: BaseParameterMapping | None,
-) -> NDArray[np.float64]:
-    if base_mapping is None:
-        return regressor_output
-    return regressor_output @ base_mapping.permutation[:, : base_mapping.rank]
-
-
 def build_current_driven_observation_matrix(
     dataset: CalibrationDataset,
     regressor: Regressor,
@@ -76,23 +66,16 @@ def build_current_driven_observation_matrix(
         raise ValueError("currents are required")
 
     torque = estimate_current_torque(dataset.currents, drive_gains)
-    rows = []
-    dynamic_width = None
-    for q, qd, qdd in zip(dataset.positions, dataset.velocities, dataset.accelerations):
-        yi = np.asarray(regressor(q, qd, qdd), dtype=float)
-        if yi.ndim != 2 or yi.shape[0] != dataset.n_joints:
-            raise ValueError("regressor output must have one row per joint")
-        yi_base = _base_regressor(yi, base_mapping)
-        if dynamic_width is None:
-            dynamic_width = yi_base.shape[1]
-        if include_friction:
-            yi_base = np.concatenate([yi_base, linear_friction_regressor(qd)], axis=1)
-        rows.append(yi_base)
-
-    if dynamic_width is None:
-        raise ValueError("dataset must contain at least one sample")
-
-    return np.vstack(rows), torque.reshape(-1), int(dynamic_width)
+    base_projection = None
+    if base_mapping is not None:
+        base_projection = base_mapping.permutation[:, : base_mapping.rank]
+    observation_matrix, dynamic_width = build_dynamic_regressor_matrix(
+        dataset,
+        regressor,
+        base_projection=base_projection,
+        friction_regressor=linear_friction_regressor if include_friction else None,
+    )
+    return observation_matrix, torque.reshape(-1), dynamic_width
 
 
 def identify_current_driven_dynamics(

@@ -6,42 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
-
-
-def _pivot_columns_fallback(
-    matrix: NDArray[np.float64],
-    tolerance: float,
-) -> tuple[int, NDArray[np.int64]]:
-    """Greedy column-pivot selection using orthogonal residual norms."""
-
-    n_columns = matrix.shape[1]
-    remaining = list(range(n_columns))
-    selected: list[int] = []
-    orthonormal_basis = np.zeros((matrix.shape[0], 0), dtype=float)
-
-    while remaining:
-        best_index = remaining[0]
-        best_norm = -np.inf
-        best_residual = None
-        for column in remaining:
-            residual = matrix[:, column].astype(float, copy=True)
-            if orthonormal_basis.shape[1]:
-                residual -= orthonormal_basis @ (orthonormal_basis.T @ residual)
-            residual_norm = float(np.linalg.norm(residual))
-            if residual_norm > best_norm:
-                best_index = column
-                best_norm = residual_norm
-                best_residual = residual
-        if best_residual is None or best_norm <= tolerance:
-            break
-        selected.append(best_index)
-        remaining.remove(best_index)
-        orthonormal_basis = np.column_stack(
-            [orthonormal_basis, best_residual / best_norm]
-        )
-
-    pivots = np.asarray(selected + remaining, dtype=int)
-    return len(selected), pivots
+from scipy.linalg import qr
 
 
 @dataclass(frozen=True)
@@ -114,37 +79,10 @@ def extract_base_parameters(
 ) -> BaseParameterMapping:
     """Find independent and dependent columns using pivoted QR."""
 
-    try:
-        from scipy.linalg import qr
-    except Exception:
-        qr = None
-
     matrix = np.asarray(observation_matrix, dtype=float)
     if matrix.ndim != 2:
         raise ValueError("observation_matrix must be 2D")
-    if qr is None:
-        if tolerance is None:
-            tolerance = np.finfo(float).eps * max(matrix.shape) * np.linalg.norm(
-                matrix,
-                ord=2,
-            )
-        rank, pivots = _pivot_columns_fallback(matrix, tolerance)
-        permutation = np.eye(matrix.shape[1])[:, pivots]
-        if rank == 0 or rank == matrix.shape[1]:
-            beta = np.zeros((rank, matrix.shape[1] - rank), dtype=float)
-        else:
-            base_columns = matrix @ permutation[:, :rank]
-            dependent_columns = matrix @ permutation[:, rank:]
-            beta, *_ = np.linalg.lstsq(base_columns, dependent_columns, rcond=None)
-            beta[np.abs(beta) < np.sqrt(np.finfo(float).eps)] = 0.0
-        return BaseParameterMapping(
-            rank=rank,
-            permutation=permutation,
-            beta=beta,
-            pivot_indices=pivots,
-        )
-    else:
-        _, r, pivots = qr(matrix, pivoting=True, mode="economic")
+    _, r, pivots = qr(matrix, pivoting=True, mode="economic")
     diag = np.abs(np.diag(r))
     if tolerance is None:
         tolerance = np.finfo(float).eps * max(matrix.shape) * (diag[0] if diag.size else 0.0)

@@ -1,15 +1,14 @@
 """Physically constrained CVXPY identification for Piper excitation data.
 
 Usage:
-    source venv/bin/activate
     python examples/piper/piper_dynamics_cvxpy_identification.py
 
 Optional:
     python examples/piper/piper_dynamics_cvxpy_identification.py \
-        --data-dir piper_data/piper_excitation_20260430_170440 \
+        --data-dir examples/piper/piper_excitation_20260521_115001 \
         --urdf agx_arm_urdf/piper/urdf/piper_description.urdf \
         --output-dir outputs/piper_dynamics_identification \
-        --solver CLARABEL
+        --solver auto
 """
 
 from __future__ import annotations
@@ -20,6 +19,7 @@ import json
 import os
 from pathlib import Path
 
+import cvxpy as cp
 import numpy as np
 
 from robot_calibration.data import CalibrationDataset
@@ -42,6 +42,13 @@ PARAMETER_NAMES = [
     "Iyz",
     "Izz",
 ]
+
+SCRIPT_PATH = Path(__file__).resolve()
+SCRIPT_DIR = SCRIPT_PATH.parent
+REPO_ROOT = SCRIPT_PATH.parents[2]
+DEFAULT_DATA_DIR = SCRIPT_DIR / "piper_excitation_20260521_115001"
+DEFAULT_URDF = REPO_ROOT / "agx_arm_urdf/piper/urdf/piper_description.urdf"
+DEFAULT_OUTPUT_DIR = REPO_ROOT / "outputs/piper_dynamics_identification"
 
 
 def build_dataset(collection_path: Path, cutoff_hz: float, edge_trim_sec: float) -> dict[str, np.ndarray]:
@@ -94,6 +101,42 @@ def build_dataset(collection_path: Path, cutoff_hz: float, edge_trim_sec: float)
         "tau": tau,
         "sample_rate": np.array(sample_rate),
     }
+
+
+def limit_sample_count(
+    dataset: dict[str, np.ndarray],
+    max_samples: int,
+) -> dict[str, np.ndarray]:
+    """Keep an evenly spaced subset of time-aligned samples for example-scale runs."""
+
+    if max_samples <= 0:
+        return dataset
+    n_samples = int(dataset["time"].size)
+    if n_samples <= max_samples:
+        return dataset
+
+    indices = np.linspace(0, n_samples - 1, num=max_samples, dtype=int)
+    indices = np.unique(indices)
+    limited: dict[str, np.ndarray] = {}
+    for name, values in dataset.items():
+        if values.ndim >= 1 and values.shape[0] == n_samples:
+            limited[name] = values[indices]
+        else:
+            limited[name] = values
+    if limited["time"].size > 1:
+        sample_rate = 1.0 / float(np.median(np.diff(limited["time"])))
+    else:
+        sample_rate = float(dataset["sample_rate"])
+    limited["sample_rate"] = np.array(sample_rate)
+    return limited
+
+
+def resolve_solver_candidates(solver: str) -> list[str]:
+    """Expand example-friendly solver aliases into an ordered fallback list."""
+
+    if solver.lower() == "auto":
+        return ["CLARABEL", "SCS"]
+    return [solver]
 
 
 def metrics(measured: np.ndarray, predicted: np.ndarray) -> dict[str, object]:
@@ -311,19 +354,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=Path("piper_data/piper_excitation_20260430_170440"),
+        default=DEFAULT_DATA_DIR,
     )
     parser.add_argument(
         "--urdf",
         type=Path,
-        default=Path("agx_arm_urdf/piper/urdf/piper_description.urdf"),
+        default=DEFAULT_URDF,
     )
-    parser.add_argument("--output-dir", type=Path, default=Path("outputs/piper_dynamics_identification"))
+    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--cutoff-hz", type=float, default=8.0)
     parser.add_argument("--edge-trim-sec", type=float, default=0.25)
     parser.add_argument("--base-sample-count", type=int, default=1000)
+    parser.add_argument(
+        "--max-samples",
+        type=int,
+        default=240,
+        help="Evenly keep at most this many filtered samples. Use 0 to keep all samples.",
+    )
     parser.add_argument("--mass-error-range", type=float, default=0.25)
-    parser.add_argument("--solver", default="CLARABEL")
+    parser.add_argument(
+        "--solver",
+        default="auto",
+        help="CVXPY solver name, or 'auto' to try CLARABEL then SCS.",
+    )
     parser.add_argument(
         "--freeze-full-parameter-indices",
         type=int,
@@ -338,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
         args.cutoff_hz,
         args.edge_trim_sec,
     )
+    dataset = limit_sample_count(dataset, args.max_samples)
     dynamics = PinocchioDynamicsModel.from_urdf(args.urdf, model_only=True)
     base = dynamics.extract_base_parameters(
         args.base_sample_count,
@@ -351,13 +405,31 @@ def main(argv: list[str] | None = None) -> int:
         torques=dataset["tau"],
     )
     identifier = TorqueDrivenBaseDynamicsIdentifier(dynamics, base)
-    result = identifier.identify(
-        calibration_dataset,
-        method="sdp",
-        solver=args.solver,
-        mass_error_range=args.mass_error_range,
-        freeze_full_parameter_indices=args.freeze_full_parameter_indices,
-    )
+    solver_errors: list[str] = []
+    result = None
+    used_solver = None
+    for solver_name in resolve_solver_candidates(args.solver):
+        try:
+            candidate = identifier.identify(
+                calibration_dataset,
+                method="sdp",
+                solver=solver_name,
+                mass_error_range=args.mass_error_range,
+                freeze_full_parameter_indices=args.freeze_full_parameter_indices,
+            )
+        except (cp.SolverError, RuntimeError) as exc:
+            solver_errors.append(f"{solver_name}: {exc}")
+            continue
+        if candidate.success:
+            result = candidate
+            used_solver = solver_name
+            break
+        solver_errors.append(f"{solver_name}: status={candidate.status}")
+    if result is None or used_solver is None:
+        raise RuntimeError(
+            "cvxpy identification failed for all candidate solvers: "
+            + "; ".join(solver_errors)
+        )
 
     nominal_dynamic = dynamics.dynamic_parameter_vector()
     if result.full_parameters is None:
@@ -440,7 +512,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     summary = {
         "backend": "pinocchio+cvxpy",
-        "solver": args.solver,
+        "solver": used_solver,
+        "solver_request": args.solver,
         "status": result.status,
         "success": result.success,
         "objective_value": float(result.objective_value),
