@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Mapping, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -14,9 +14,14 @@ from pinocchio.robot_wrapper import RobotWrapper
 
 from robot_calibration.dynamics.base_parameters import (
     BaseParameterMapping,
+    IdentifiabilityReport,
+    analyze_identifiability,
     extract_base_parameters,
 )
-from robot_calibration.dynamics.friction import linear_friction_regressor
+from robot_calibration.dynamics.friction import (
+    friction_parameter_names,
+    linear_friction_regressor,
+)
 from robot_calibration.dynamics.pinocchio_adapter import PinocchioRegressor
 
 
@@ -24,6 +29,32 @@ def _as_rng(rng: np.random.Generator | int | None) -> np.random.Generator:
     if isinstance(rng, np.random.Generator):
         return rng
     return np.random.default_rng(rng)
+
+
+def _reduce_pinocchio_model(
+    pinocchio_module: Any,
+    model: Any,
+    locked_joint_names: Sequence[str],
+    locked_joint_positions: Mapping[str, float],
+    *,
+    geom_models: Sequence[Any] | None = None,
+):
+    locked_ids: list[int] = []
+    q_ref = pinocchio_module.neutral(model)
+    for name in locked_joint_names:
+        if not model.existJointName(name):
+            raise ValueError(f"locked joint {name!r} does not exist in URDF model")
+        jid = int(model.getJointId(name))
+        locked_ids.append(jid)
+        if name in locked_joint_positions:
+            q_ref[model.joints[jid].idx_q] = float(locked_joint_positions[name])
+    for name, val in locked_joint_positions.items():
+        if name not in locked_joint_names and model.existJointName(name):
+            jid = int(model.getJointId(name))
+            q_ref[model.joints[jid].idx_q] = float(val)
+    if geom_models is None:
+        return pinocchio_module.buildReducedModel(model, locked_ids, q_ref)
+    return pinocchio_module.buildReducedModel(model, list(geom_models), locked_ids, q_ref)
 
 
 @dataclass(frozen=True)
@@ -93,14 +124,25 @@ class PinocchioDynamicsModel:
         verbose: bool = False,
         pinocchio: Any | None = "auto",
         robot_wrapper_cls: Any | None = "auto",
+        locked_joint_names: Sequence[str] | None = None,
+        locked_joint_positions: Mapping[str, float] | None = None,
     ) -> "PinocchioDynamicsModel":
         pinocchio_module = pin if pinocchio == "auto" else pinocchio
         if pinocchio_module is None:
             raise ModuleNotFoundError(
                 "pinocchio is required for PinocchioDynamicsModel.from_urdf"
             )
+        locked_names = list(locked_joint_names or [])
+        locked_pos = dict(locked_joint_positions or {})
         if model_only:
             model = pinocchio_module.buildModelFromUrdf(str(urdf_path))
+            if locked_names:
+                model = _reduce_pinocchio_model(
+                    pinocchio_module,
+                    model,
+                    locked_names,
+                    locked_pos,
+                )
             robot = SimpleNamespace(model=model, data=model.createData())
         else:
             wrapper_cls = RobotWrapper if robot_wrapper_cls == "auto" else robot_wrapper_cls
@@ -112,6 +154,14 @@ class PinocchioDynamicsModel:
                 str(urdf_path),
                 verbose=verbose,
             )
+            if locked_names:
+                model, (collision_model, visual_model) = _reduce_pinocchio_model(
+                    pinocchio_module,
+                    model,
+                    locked_names,
+                    locked_pos,
+                    geom_models=[collision_model, visual_model],
+                )
             robot = wrapper_cls(model, collision_model, visual_model)
         return cls(
             robot,
@@ -125,8 +175,49 @@ class PinocchioDynamicsModel:
         return int(self.robot.model.nq)
 
     @property
+    def joint_names(self) -> list[str]:
+        names = getattr(self.robot.model, "names", None)
+        if names is not None and len(names) >= self.nq + 1:
+            return [str(names[i]) for i in range(1, self.nq + 1)]
+        return [f"joint{i}" for i in range(1, self.nq + 1)]
+
+    @property
     def parameter_block_width(self) -> int:
         return self.link_parameter_count + (1 if self.include_motor_dynamics else 0)
+
+    def parameter_names(self, *, include_friction_model: bool = False) -> list[str]:
+        rigid_labels = ["m", "hx", "hy", "hz", "Ixx", "Ixy", "Iyy", "Ixz", "Iyz", "Izz"]
+        if self.link_parameter_count != len(rigid_labels):
+            rigid_labels = [f"p{k}" for k in range(self.link_parameter_count)]
+        names: list[str] = []
+        for idx, jname in enumerate(self.joint_names, start=1):
+            prefix = jname if jname else f"j{idx}"
+            for label in rigid_labels:
+                names.append(f"{prefix}_{label}")
+            if self.include_motor_dynamics:
+                names.append(f"{prefix}_Im")
+        if include_friction_model:
+            names.extend(friction_parameter_names(self.nq))
+        return names
+
+    def analyze_identifiability(
+        self,
+        base_parameters: BaseDynamicsParameters,
+        observation_matrix: ArrayLike | None = None,
+        *,
+        collinearity_threshold: float = 0.99,
+    ) -> IdentifiabilityReport:
+        matrix = (
+            base_parameters.observation_matrix
+            if observation_matrix is None
+            else observation_matrix
+        )
+        return analyze_identifiability(
+            base_parameters.mapping,
+            self.parameter_names(),
+            matrix,
+            collinearity_threshold=collinearity_threshold,
+        )
 
     def regressor(
         self,

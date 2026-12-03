@@ -40,6 +40,25 @@
 - [piper/piper_dynamics_cvxpy_identification.py](piper/piper_dynamics_cvxpy_identification.py)
   基于采集数据做约束动力学辨识。
 
+## AgileX Nero 工作流
+
+目录：[`nero/`](nero/)
+
+- [nero/README.md](nero/README.md)
+  说明 AgileX Nero 7-DOF 机械臂（含夹爪 + D405）无碰撞激励轨迹设计、ROS2 采集、驱动增益标定 + 物理一致性 SDP 辨识、仿真验收及实时外力可视化的完整流程。
+- [nero/nero_excitation_trajectory.py](nero/nero_excitation_trajectory.py)
+  带工作台避障约束的激励轨迹优化。
+- [nero/run_nero_excitation_collection.py](nero/run_nero_excitation_collection.py)
+  通过 `agx_arm_ros` 执行可缩放激励轨迹并采集真机数据。
+- [nero/nero_dynamics_identification.py](nero/nero_dynamics_identification.py)
+  驱动增益与 J6 传动比标定 + WLS Physical SDP 动力学辨识（导出 URDF / MuJoCo XML / JSON）。
+- [nero/nero_sim2real_validation.py](nero/nero_sim2real_validation.py)
+  离线 MuJoCo 逆/正动力学 Sim-vs-Real 验证。
+- [nero/nero_sim2real_realtime.py](nero/nero_sim2real_realtime.py)
+  实时 ROS2 ↔ MuJoCo 虚实对比与 3D 外部接触力/受力连杆可视化。
+- [nero/results/](nero/results/)
+  真机辨识参数、URDF/MuJoCo 导出模型、力矩拟合图及真机按压外力估计对比视频。
+
 ## 参考材料
 
 - [robot_dynamics.ipynb](robot_dynamics.ipynb)

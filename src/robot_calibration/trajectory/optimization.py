@@ -123,6 +123,13 @@ class ExcitationConditionNumberProblem(Problem):
         joint_acceleration_limits: ArrayLike | None = None,
         singular_penalty: float = 1.0e12,
         condition_rcond: float = 1.0e-10,
+        normalize_columns: bool = False,
+        extra_constraint_fn: Callable[
+            [NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]],
+            ArrayLike,
+        ]
+        | None = None,
+        n_extra_ieq_constr: int = 0,
     ) -> None:
         self.q0 = np.asarray(q0, dtype=float)
         if self.q0.ndim != 1:
@@ -135,6 +142,10 @@ class ExcitationConditionNumberProblem(Problem):
             raise ValueError("sample_count must be at least 2")
         if fundamental_frequency <= 0.0:
             raise ValueError("fundamental_frequency must be positive")
+        if n_extra_ieq_constr < 0:
+            raise ValueError("n_extra_ieq_constr must be non-negative")
+        if extra_constraint_fn is not None and n_extra_ieq_constr == 0:
+            raise ValueError("n_extra_ieq_constr must be positive when extra_constraint_fn is set")
         self.n_joints = self.q0.size
         self.n_harmonics = int(n_harmonics)
         self.fundamental_frequency = float(fundamental_frequency)
@@ -145,6 +156,9 @@ class ExcitationConditionNumberProblem(Problem):
         self.friction_regressor = friction_regressor
         self.singular_penalty = float(singular_penalty)
         self.condition_rcond = float(condition_rcond)
+        self.normalize_columns = bool(normalize_columns)
+        self.extra_constraint_fn = extra_constraint_fn
+        self.n_extra_ieq_constr = int(n_extra_ieq_constr)
         self.joint_position_limits = _joint_limit_array(
             joint_position_limits,
             self.n_joints,
@@ -165,7 +179,7 @@ class ExcitationConditionNumberProblem(Problem):
 
         n_var = 2 * self.n_joints * self.n_harmonics
         lower, upper = _coefficient_bounds(coefficient_bounds, n_var)
-        n_ieq_constr = 0
+        n_ieq_constr = self.n_extra_ieq_constr
         for limits in (
             self.joint_position_limits,
             self.joint_velocity_limits,
@@ -202,6 +216,10 @@ class ExcitationConditionNumberProblem(Problem):
 
     def evaluate_observation_metrics(self, vector: ArrayLike) -> ObservationMatrixMetrics:
         matrix = self.observation_matrix_from_vector(vector)
+        if self.normalize_columns and matrix.size > 0:
+            norms = np.linalg.norm(matrix, axis=0)
+            scales = np.where(norms > 1e-12, norms, 1.0)
+            matrix = matrix / scales
         value, rank = _condition_number_and_rank(
             matrix,
             self.condition_rcond,
@@ -275,6 +293,14 @@ class ExcitationConditionNumberProblem(Problem):
             upper = limits[:, 1:2]
             constraints.extend(np.max(samples - upper, axis=1))
             constraints.extend(np.max(lower - samples, axis=1))
+        if self.extra_constraint_fn is not None:
+            extra = np.asarray(self.extra_constraint_fn(q, qd, qdd), dtype=float).reshape(-1)
+            if extra.shape != (self.n_extra_ieq_constr,):
+                raise ValueError(
+                    f"extra_constraint_fn returned shape {extra.shape}, "
+                    f"expected ({self.n_extra_ieq_constr},)"
+                )
+            constraints.extend(extra)
         return np.asarray(constraints, dtype=float)
 
     def coefficients_from_vector(
@@ -328,6 +354,13 @@ class ConditionNumberExcitationOptimizer:
         joint_position_limits: ArrayLike | None = None,
         joint_velocity_limits: ArrayLike | None = None,
         joint_acceleration_limits: ArrayLike | None = None,
+        normalize_columns: bool = False,
+        extra_constraint_fn: Callable[
+            [NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]],
+            ArrayLike,
+        ]
+        | None = None,
+        n_extra_ieq_constr: int = 0,
     ) -> None:
         self.problem = ExcitationConditionNumberProblem(
             q0=q0,
@@ -342,6 +375,9 @@ class ConditionNumberExcitationOptimizer:
             joint_position_limits=joint_position_limits,
             joint_velocity_limits=joint_velocity_limits,
             joint_acceleration_limits=joint_acceleration_limits,
+            normalize_columns=normalize_columns,
+            extra_constraint_fn=extra_constraint_fn,
+            n_extra_ieq_constr=n_extra_ieq_constr,
         )
 
     def optimize(
@@ -351,11 +387,19 @@ class ConditionNumberExcitationOptimizer:
         seed: int | None = None,
         algorithm=None,
         verbose: bool = False,
+        initial_guess: ArrayLike | None = None,
     ) -> ExcitationOptimizationResult:
         if max_evaluations < 1:
             raise ValueError("max_evaluations must be at least 1")
+        x0 = (
+            self._default_initial_guess(seed)
+            if initial_guess is None
+            else np.asarray(initial_guess, dtype=float).reshape(-1)
+        )
+        if x0.shape != (self.problem.n_var,):
+            raise ValueError("initial_guess shape does not match decision-variable count")
         selected_algorithm = (
-            PatternSearch(x0=self._default_initial_guess(seed))
+            PatternSearch(x0=x0)
             if algorithm is None
             else algorithm
         )

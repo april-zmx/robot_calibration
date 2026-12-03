@@ -21,6 +21,9 @@ dependencies = [
 dev = [
   "pytest>=7.0",
 ]
+mujoco = [
+  "mujoco>=3.0",
+]
 
 [project.scripts]
 robot-calib = "robot_calibration.cli.main:main"

@@ -5,7 +5,7 @@
 这个仓库现在按两层边界组织：
 
 - `src/robot_calibration`：通用标定能力。这里放数据结构、滤波、运动学、动力学建模、参数辨识、激励轨迹优化等可复用模块。
-- `examples/`：面向具体机器人、具体数据格式、具体工作流的脚本。这里可以放 UR、Piper 这类定制化流程，而不把机器人特例写回核心库。
+- `examples/`：面向具体机器人、具体数据格式、具体工作流的脚本。这里可以放 UR、Piper、AgileX Nero 这类定制化流程，而不把机器人特例写回核心库。
 
 ## 快速开始
 
@@ -55,6 +55,50 @@ python -m robot_calibration.cli.main --help
   - [examples/piper/piper_excitation_trajectory.py](examples/piper/piper_excitation_trajectory.py)
   - [examples/piper/run_piper_excitation_collection.py](examples/piper/run_piper_excitation_collection.py)
   - [examples/piper/piper_dynamics_cvxpy_identification.py](examples/piper/piper_dynamics_cvxpy_identification.py)
+
+- AgileX Nero 工作流（7-DOF + 夹爪 + D405）
+  - [examples/nero/README.md](examples/nero/README.md)
+  - [examples/nero/nero_excitation_trajectory.py](examples/nero/nero_excitation_trajectory.py)
+  - [examples/nero/run_nero_excitation_collection.py](examples/nero/run_nero_excitation_collection.py)
+  - [examples/nero/nero_dynamics_identification.py](examples/nero/nero_dynamics_identification.py)
+  - [examples/nero/nero_sim2real_realtime.py](examples/nero/nero_sim2real_realtime.py)
+
+## AgileX Nero 真机动力学辨识与外力估计成果展示
+
+基于本仓库构建的 **工作台无碰撞激励轨迹 → ROS2 多速度真机采集 → 驱动增益与 J6 传动比标定 → WLS Physical SDP 物理一致性辨识 → MuJoCo 实时虚实对比与外力估计** 全流程，在实机 AgileX Nero 7-DOF 机械臂（搭载夹爪与 D405 相机）上取得了高精度物理模型辨识结果（参数与导出模型见 [examples/nero/results/](examples/nero/results/)）。
+
+### 1. 真机独立验证集力矩预测精度
+
+在未参与训练的独立真机验证轨迹（`rate_scale=0.8, amp_scale=1.0`）上，对比标称 URDF 与辨识后的 **WLS Physical SDP** 模型（已通过 `calibrate_nero_drive_gains(..., mode="grouped")` 修正 `pyAgxArm` 沿用 Piper 力矩系数导致的 1.43×–4.87× 偏差及 J6 `1.2048×` 速度传动比）：
+
+| 模型 | 整体 RMSE (Nm) | 整体相对误差 | J1 Fit% | J2 Fit% | J3 Fit% | J4 Fit% | J5 Fit% | J6 Fit% | J7 Fit% |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Nominal URDF（名义参数） | `0.6412` | `50.7%` | `2.2%` | `63.2%` | `16.3%` | `51.7%` | `12.2%` | `-15.8%` | `44.3%` |
+| OLS（无约束最小二乘） | `1.4621` | `115.7%` | `-167.0%` | `-34.9%` | `70.4%` | `84.2%` | `66.8%` | `61.0%` | `87.2%` |
+| **WLS Physical SDP（本方案）** | **`0.2678`** | **`21.2%`** | **`77.7%`** | **`76.8%`** | **`73.7%`** | **`84.1%`** | **`82.9%`** | **`62.8%`** | **`88.9%`** |
+
+<p align="center">
+  <img src="examples/nero/results/nero_torque_fit.png" alt="AgileX Nero 真机力矩拟合效果" width="88%" />
+</p>
+
+<p align="center">
+  <img src="examples/nero/results/nero_rmse_comparison.png" alt="AgileX Nero 各关节 RMSE 对比" width="72%" />
+</p>
+
+### 2. 实时动力学残差外部接触力估计（真机按压 vs MuJoCo 3D 可视化）
+
+利用辨识得到的物理一致模型，在 [nero_sim2real_realtime.py](examples/nero/nero_sim2real_realtime.py) 中实时计算关节外部残差力矩 $\tau_{\text{ext}} = \tau_{\text{id}} - \tau_{\text{real}}$（带零速静摩擦自适应死区），通过最远端活跃关节定位受力连杆并用阻尼雅可比反算 3D 作用力，直接在 MuJoCo 孪生视图中渲染**受力连杆高亮、3D 红色外力矢量箭头与 7 关节受力状态球**。
+
+- 实机自由运动 5906 帧验证中误报率仅 **0.24%**（14 / 5906 帧）。
+- 下方为真机人工按压不同连杆/末端夹爪（背景已做模糊脱敏处理）与 MuJoCo 实时外力可视化对齐拼接效果（完整同步视频见 [nero_external_force_demo.mp4](examples/nero/results/nero_external_force_demo.mp4)）：
+
+<p align="center">
+  <img src="examples/nero/results/nero_external_force_demo.gif" alt="AgileX Nero 真机按压 vs MuJoCo 实时外部接触力估计" width="85%" />
+</p>
+
+<p align="center">
+  <img src="examples/nero/results/nero_external_force_showcase.png" alt="AgileX Nero 外力估计关键帧四联图" width="88%" />
+</p>
 
 ## 开发与验证
 

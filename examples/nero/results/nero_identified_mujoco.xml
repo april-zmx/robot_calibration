@@ -1,0 +1,112 @@
+<mujoco model="agilex_nero_workcell">
+  <compiler angle="radian" inertiafromgeom="false"/>
+
+  <option integrator="implicitfast" ccd_iterations="200"/>
+
+  <visual>
+    <headlight ambient="0.45 0.45 0.45" diffuse="0.65 0.65 0.65" specular="0.2 0.2 0.2"/>
+  </visual>
+
+  <asset>
+    <mesh name="base_link" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/base_link.stl"/>
+    <mesh name="link1" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/link1.stl"/>
+    <mesh name="link2" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/link2.stl"/>
+    <mesh name="link3" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/link3.stl"/>
+    <mesh name="link4" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/link4.stl"/>
+    <mesh name="link5" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/link5.stl"/>
+    <mesh name="link6" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/link6.stl"/>
+    <mesh name="link7" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/link7.stl"/>
+    <mesh name="gripper_flange" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/gripper_flange.stl"/>
+    <mesh name="gripper_base" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/gripper_base.stl"/>
+    <mesh name="gripper_link1" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/gripper_link1.stl"/>
+    <mesh name="gripper_link2" content_type="model/stl" file="/home/april/robotics/table_robots/assets/nero/runtime/agx_arm_sim/agx_arm_description/agx_arm_urdf/nero/meshes/gripper_link2.stl"/>
+  </asset>
+
+  <worldbody>
+    <camera name="front_iso" quat="0.799096 0.463679 0.192062 0.330997" pos="1.15 -1.15 1.15"/>
+    <camera name="side_view" quat="0.790588 0.612348 0 0" pos="0.1 -1.55 0.65"/>
+    <camera name="top_view" quat="0.707107 0 0 0.707107" pos="-0.15 0 1.85"/>
+    <light name="key_light" pos="0.8 -0.8 1.8" dir="-0.376288 0.376288 -0.846649" diffuse="0.85 0.85 0.85"/>
+    <body name="base_link">
+      <inertial pos="-0.00319466 -5.46761e-05 0.0432176" quat="0.712681 0.00763931 0.0100067 0.701375" mass="1.06458" diaginertia="0.00114403 0.00102664 0.000908653"/>
+      <geom name="vis_base_link_geom" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" rgba="0.18 0.2 0.23 1" mesh="base_link"/>
+      <geom name="arm_base_link_col" size="0.0545 0.04 0.043" pos="-0.0145 0 0.043" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+      <body name="link1" pos="0 0 0.138">
+        <inertial pos="-0.000768106 -5.71803e-05 -0.00686373" quat="0.998318 0.0283896 -0.0488084 0.0131803" mass="0.767105" diaginertia="0.000668404 0.000545034 0.000518187"/>
+        <joint name="joint1" range="-2.70526 2.70526"/>
+        <geom name="vis_link1_geom" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" rgba="0.22 0.24 0.28 1" mesh="link1"/>
+        <geom name="arm_link1_col" size="0.036 0.03875 0.0434986" pos="0 -0.002 -0.0135014" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+        <body name="link2" quat="1.89469e-08 1.89469e-08 0.707107 -0.707107">
+          <inertial pos="0.000775735 -0.0921895 0.00108355" quat="0.668744 0.0254362 -0.0718016 0.73958" mass="0.716321" diaginertia="0.000647008 0.00035086 0.000296351"/>
+          <joint name="joint2" range="-1.74 1.74"/>
+          <geom name="vis_link2_geom" pos="0 0 0" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" rgba="0.86 0.88 0.9 1" mesh="link2"/>
+          <geom name="arm_link2_col" size="0.039956 0.13075 0.0465287" pos="0.00332374 -0.0977499 0" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+          <body name="link3" pos="0 -0.31 0" quat="-1.37922e-08 1.37922e-08 -0.707107 0.707107">
+            <inertial pos="6.21202e-05 -0.000913372 -0.0296898" quat="0.681438 -0.0039848 0.0048305 0.731849" mass="0.840582" diaginertia="0.00431644 0.00429798 0.000307374"/>
+            <joint name="joint3" range="-2.75 2.75"/>
+            <geom name="vis_link3_geom" type="mesh" contype="0" conaffinity="0" rgba="0.22 0.24 0.28 1" mesh="link3"/>
+            <geom name="arm_link3_col" size="0.030224 0.0384016 0.11725" pos="-0.000318591 0 -0.08875" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+            <body name="link4" quat="-1.37922e-08 1.37922e-08 -0.707107 0.707107">
+              <inertial pos="-0.000170594 -0.023306 0.000528424" quat="0.671703 0.645734 0.248926 -0.264344" mass="0.605643" diaginertia="0.00177084 0.00175368 0.000245824"/>
+              <joint name="joint4" range="-1.01 2.14"/>
+              <geom name="vis_link4_geom" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" rgba="0.86 0.88 0.9 1" mesh="link4"/>
+              <geom name="arm_link4_col" size="0.0339704 0.0675001 0.0403766" pos="-2.6077e-08 -0.0364999 -2.49781e-06" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+              <body name="link5" pos="0 -0.27001 0" quat="0.5 0.5 -0.5 0.5">
+                <inertial pos="-0.000796965 0.00257321 -0.0927755" quat="0.983839 -0.00133347 -0.015919 -0.178343" mass="0.561463" diaginertia="0.00546361 0.00540155 6.22566e-05"/>
+                <joint name="joint5" range="-2.75 2.75"/>
+                <geom name="vis_link5_geom" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" rgba="0.22 0.24 0.28 1" mesh="link5"/>
+                <geom name="arm_link5_col" size="0.0349862 0.0347613 0.0947144" pos="7.45058e-09 1.39382e-05 -0.0817946" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+                <body name="link6" quat="0.5 0.5 -0.5 0.5">
+                  <inertial pos="-0.00144492 0.0010871 -0.000831236" quat="-0.114983 0.848753 0.0544729 0.513255" mass="0.307613" diaginertia="0.000111585 0.000111585 2.00072e-07"/>
+                  <joint name="joint6" range="-0.73 0.95"/>
+                  <geom name="vis_link6_geom" type="mesh" contype="0" conaffinity="0" rgba="0.86 0.88 0.9 1" mesh="link6"/>
+                  <geom name="arm_link6_col" size="0.0233518 0.0252484 0.026653" pos="-0.00122721 -0.00211673 -0.000102023" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+                  <body name="link7" pos="0 -0.0235 0" quat="0.707107 0.707107 0 0">
+                    <inertial pos="0.0653743 -0.00835237 -0.0244201" quat="0.919402 -0.130721 -0.035789 0.36923" mass="0.855548" diaginertia="0.00289661 0.00206491 0.000831902"/>
+                    <joint name="joint7" range="-1.5708 1.5708"/>
+                    <geom name="vis_link7_geom" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" rgba="0.28 0.3 0.34 1" mesh="link7"/>
+                    <geom name="arm_link7_col" size="0.0134919 0.0134799 0.00482393" pos="-0.000155657 -0.000122036 -0.00473951" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+                    <geom name="vis_gripper_flange_geom" pos="0.032 0 -0.0235" quat="0.499998 -0.5 0.500002 -0.5" type="mesh" contype="0" conaffinity="0" rgba="0.25 0.25 0.28 1" mesh="gripper_flange"/>
+                    <geom name="arm_gripper_flange_col" size="0.0220637 0.0276661 0.0302166" pos="0.0135204 0.000182721 -0.0237598" quat="0.499998 -0.5 0.500002 -0.5" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+                    <geom name="vis_gripper_base_geom" pos="0.0375 -2.02026e-08 -0.0235" quat="0.499998 -0.5 0.500002 -0.5" type="mesh" contype="0" conaffinity="0" rgba="0.2 0.22 0.25 1" mesh="gripper_base"/>
+                    <geom name="arm_gripper_base_col" size="0.037498 0.0820413 0.0325001" pos="0.0700008 -0.00451529 -0.0234729" quat="0.499998 -0.5 0.500002 -0.5" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+                    <geom name="vis_gripper_link1_geom" pos="0.1733 -5.19024e-07 -0.0235005" quat="-1.27026e-06 0.707108 0.707105 -1.30815e-06" type="mesh" contype="0" conaffinity="0" rgba="0.72 0.74 0.78 1" mesh="gripper_link1"/>
+                    <geom name="arm_gripper_link1_col" size="0.028 0.03825 0.01325" pos="0.13505 -3.79234e-07 -0.0367504" quat="-1.27026e-06 0.707108 0.707105 -1.30815e-06" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+                    <geom name="vis_gripper_link2_geom" pos="0.1733 -5.19024e-07 -0.0235005" quat="-0.707105 1.30815e-06 -1.30815e-06 0.707108" type="mesh" contype="0" conaffinity="0" rgba="0.72 0.74 0.78 1" mesh="gripper_link2"/>
+                    <geom name="arm_gripper_link2_col" size="0.028 0.03825 0.01325" pos="0.13505 -3.78524e-07 -0.0102504" quat="-0.707105 1.30815e-06 -1.30815e-06 0.707108" type="box" group="3" rgba="0.2 0.7 0.9 0.25"/>
+                    <geom name="arm_d405_adapter_collision" size="0.02 0.015 0.02" pos="0.0469998 -0.0470001 -0.0245001" quat="0.499998 -0.5 0.500002 -0.5" type="box" rgba="0.15 0.15 0.18 1"/>
+                    <geom name="arm_d405_camera_collision" size="0.02 0.026 0.026" pos="0.0559997 -0.0750001 -0.0235001" quat="0.499998 -0.5 0.500002 -0.5" type="box" rgba="0.25 0.45 0.7 1"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <contact>
+    <exclude body1="base_link" body2="link1"/>
+    <exclude body1="link1" body2="link2"/>
+    <exclude body1="link2" body2="link3"/>
+    <exclude body1="link3" body2="link4"/>
+    <exclude body1="link4" body2="link5"/>
+    <exclude body1="link5" body2="link6"/>
+    <exclude body1="link6" body2="link7"/>
+    <exclude body1="base_link" body2="link2"/>
+    <exclude body1="link1" body2="link3"/>
+    <exclude body1="link3" body2="link5"/>
+    <exclude body1="link5" body2="link7"/>
+  </contact>
+
+  <actuator>
+    <general name="tau_joint1" joint="joint1"/>
+    <general name="tau_joint2" joint="joint2"/>
+    <general name="tau_joint3" joint="joint3"/>
+    <general name="tau_joint4" joint="joint4"/>
+    <general name="tau_joint5" joint="joint5"/>
+    <general name="tau_joint6" joint="joint6"/>
+    <general name="tau_joint7" joint="joint7"/>
+  </actuator>
+</mujoco>

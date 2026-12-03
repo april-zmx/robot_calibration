@@ -1,0 +1,380 @@
+<?xml version='1.0' encoding='utf-8'?>
+<robot name="agx_arm">
+  <link name="world" />
+  <joint name="world_to_base_link" type="fixed">
+    <parent link="world" />
+    <child link="base_link" />
+    <origin rpy="0 0 0" xyz="0 0 0" />
+  </joint>
+  <link name="base_link">
+    <inertial>
+      <origin rpy="0 0 0" xyz="-0.00319465997 -0.00005467608 0.04321758463" />
+      <mass value="1.06458435" />
+      <inertia ixx="0.00102659855152" ixy="0.00000186219753" ixz="-0.00000295298037" iyy="0.00114399299508" iyz="-0.00000078763492" izz="0.00090872933022" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/base_link.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/base_link.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="link1">
+    <inertial>
+      <origin rpy="0 0 0" xyz="-0.0007681057572 -5.718030832e-05 -0.006863727441" />
+      <mass value="0.7671050627" />
+      <inertia ixx="0.0006668951253" ixy="2.739382475e-06" ixz="1.4632847e-05" iyy="0.0005450123707" iyz="1.83168321e-06" izz="0.0005197176355" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/link1.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/link1.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint1" type="revolute">
+    <origin rpy="0 0 0" xyz="0 0 0.138" />
+    <parent link="base_link" />
+    <child link="link1" />
+    <axis xyz="0 0 1" />
+    <limit effort="100" lower="-2.70526" upper="2.70526" velocity="5" />
+  </joint>
+  <link name="link2">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0.000775735474 -0.09218945652 0.00108355139" />
+      <mass value="0.7163205931" />
+      <inertia ixx="0.0003538940124" ixy="-3.087835504e-05" ixz="-9.803058192e-07" iyy="0.0006374255175" iyz="4.656447439e-05" izz="0.00030289974" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/link2.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/link2.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint2" type="revolute">
+    <origin rpy="1.5707963  3.1415926 0" xyz="0 0 0" />
+    <parent link="link1" />
+    <child link="link2" />
+    <axis xyz="0 0 1" />
+    <limit effort="100" lower="-1.74" upper="1.74" velocity="5" />
+  </joint>
+  <link name="link3">
+    <inertial>
+      <origin rpy="0 0 0" xyz="6.212021116e-05 -0.0009133718083 -0.02968977994" />
+      <mass value="0.8405817961" />
+      <inertia ixx="0.00429806737" ixy="-1.349678544e-06" ixz="-2.979692608e-06" iyy="0.00431572049" iyz="-5.011198069e-05" izz="0.0003080031644" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/link3.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/link3.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint3" type="revolute">
+    <origin rpy="-1.5707963  0 3.1415926926" xyz="0 -0.31 0" />
+    <parent link="link2" />
+    <child link="link3" />
+    <axis xyz="0 0 1" />
+    <limit effort="100" lower="-2.75" upper="2.75" velocity="5" />
+  </joint>
+  <link name="link4">
+    <inertial>
+      <origin rpy="0 0 0" xyz="-0.0001705941122 -0.02330602096 0.0005284240941" />
+      <mass value="0.6056426704" />
+      <inertia ixx="0.001762909808" ixy="-1.094525364e-05" ixz="-8.091340734e-06" iyy="0.0002485927052" iyz="6.385157721e-05" izz="0.001758841827" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/link4.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/link4.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint4" type="revolute">
+    <origin rpy="-1.5707963  0 3.1415926926" xyz="0 0 0" />
+    <parent link="link3" />
+    <child link="link4" />
+    <axis xyz="0 0 1" />
+    <limit effort="100" lower="-1.01" upper="2.14" velocity="5" />
+  </joint>
+  <link name="link5">
+    <inertial>
+      <origin rpy="0 0 0" xyz="-0.0007969652737 0.00257321304 -0.09277553253" />
+      <mass value="0.5614627919" />
+      <inertia ixx="0.00545082472" ixy="-1.901061537e-05" ixz="0.0001664680567" iyy="0.005408824493" iyz="-4.49961716e-05" izz="6.776811639e-05" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/link5.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/link5.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint5" type="revolute">
+    <origin rpy="1.5707963  -1.5707963  0" xyz="0 -0.27001 0" />
+    <parent link="link4" />
+    <child link="link5" />
+    <axis xyz="0 0 1" />
+    <limit effort="100" lower="-2.75" upper="2.75" velocity="5" />
+  </joint>
+  <link name="link6">
+    <inertial>
+      <origin rpy="0 0 0" xyz="-0.001444916642 0.00108709786 -0.0008312363363" />
+      <mass value="0.3076128281" />
+      <inertia ixx="2.94486176e-05" ixy="-2.401762452e-05" ixz="4.272606414e-05" iyy="0.0001045617006" iyz="1.249362812e-05" izz="8.935927403e-05" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/link6.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/link6.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint6" type="revolute">
+    <origin rpy="1.5707963  -1.5707963  0" xyz="0 0 0" />
+    <parent link="link5" />
+    <child link="link6" />
+    <axis xyz="0 0 1" />
+    <limit effort="100" lower="-0.73" upper="0.95" velocity="5" />
+  </joint>
+  <link name="link7">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0.06537428624 -0.008352367468 -0.02442013257" />
+      <mass value="0.8555482547" />
+      <inertia ixx="0.002469311103" ixy="0.0004577291966" ixz="0.0001742948337" iyy="0.002402500174" iyz="-0.0002716892079" izz="0.0009216187886" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/link7.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/link7.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint7" type="revolute">
+    <origin rpy="1.5707963 0 0" xyz="0 -0.0235 0" />
+    <parent link="link6" />
+    <child link="link7" />
+    <axis xyz="0 0 1" />
+    <limit effort="100" lower="-1.5707963" upper="1.5707963" velocity="5" />
+  </joint>
+  <link name="gripper_flange">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <mass value="0" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/gripper_flange.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/gripper_flange.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_flange_joint" type="fixed">
+    <origin rpy="-1.5708 0 -1.5708" xyz="0.032 0 -0.0235" />
+    <parent link="link7" />
+    <child link="gripper_flange" />
+  </joint>
+  <link name="gripper_base">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <mass value="0" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/gripper_base.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/gripper_base.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_base_joint" type="fixed">
+    <origin rpy="0 0 0" xyz="0 0 0.0055" />
+    <parent link="gripper_flange" />
+    <child link="gripper_base" />
+  </joint>
+  <link name="gripper_link1">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <mass value="0" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/gripper_link1.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/gripper_link1.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_joint1" type="prismatic">
+    <origin rpy="1.5707963 0 3.1415926" xyz="0 0 0.1358" />
+    <parent link="gripper_base" />
+    <child link="gripper_link1" />
+    <axis xyz="0 0 1" />
+    <limit effort="10" lower="0" upper="0.05" velocity="3" />
+  </joint>
+  <link name="gripper_link2">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <mass value="0" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/dae/gripper_link2.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/agx_arm_urdf/nero/meshes/gripper_link2.stl" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_joint2" type="prismatic">
+    <origin rpy="1.5707963 0 0" xyz="0 0 0.1358" />
+    <parent link="gripper_base" />
+    <child link="gripper_link2" />
+    <axis xyz="0 0 -1" />
+    <limit effort="10" lower="-0.05" upper="0" velocity="3" />
+  </joint>
+  <link name="camera_stand_link">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <mass value="0" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+    <visual>
+      <origin rpy="-1.57 0 1.57" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/meshes/realsense_mid_stand.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="package://agx_arm_description/meshes/realsense_mid_stand.dae" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="camera_stand_joint" type="fixed">
+    <origin rpy="0 0 3.14" xyz="0.034 0.001 0.022" />
+    <parent link="gripper_base" />
+    <child link="camera_stand_link" />
+  </joint>
+  <material name="aluminum">
+    <color rgba="0.5 0.5 0.5 1" />
+  </material>
+  <material name="plastic">
+    <color rgba="0.1 0.1 0.1 1" />
+  </material>
+  <link name="d435_camera_link" />
+  
+  <joint name="camera_joint" type="fixed">
+    <origin rpy="0 0 0" xyz="0 0 0" />
+    <parent link="d435_camera_link" />
+    <child link="camera_bottom_screw_frame" />
+  </joint>
+  <link name="camera_bottom_screw_frame" />
+  <joint name="camera_link_joint" type="fixed">
+    <origin rpy="0 0 0" xyz="0.010600000000000002 0.0175 0.0125" />
+    <parent link="camera_bottom_screw_frame" />
+    <child link="camera_link" />
+  </joint>
+  <link name="camera_link">
+    <visual>
+      
+      <origin rpy="1.5707963267948966 0 1.5707963267948966" xyz="0.0043 -0.0175 0" />
+      <geometry>
+        <mesh filename="package://realsense2_description/meshes/d435.dae" />
+      </geometry>
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 -0.0175 0" />
+      <geometry>
+        <box size="0.02505 0.09 0.025" />
+      </geometry>
+    </collision>
+    <inertial>
+      
+      <mass value="0" />
+      <origin xyz="0 0 0" />
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
+    </inertial>
+  </link>
+  
+  <joint name="d435_camera_joint" type="fixed">
+    <origin rpy="0.0 -1.22 0.0" xyz="-0.031 -0.028 0.0018" />
+    <parent link="camera_stand_link" />
+    <child link="d435_camera_link" />
+  </joint>
+</robot>
